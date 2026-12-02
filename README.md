@@ -383,7 +383,7 @@ data/, models/, config/, var/   Local only (datasets, model files, settings, acc
 python -m pytest tests
 ```
 
-There are 280 tests. They cover:
+There are 327 tests (326 pass and 1 is skipped). They cover:
 
 - the parser on every format;
 - the features and every model step;
