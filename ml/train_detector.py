@@ -51,7 +51,6 @@ v11 (results/final_v11/PREREGISTRATION.md): `--v11 train` = v10 data + Biblio-US
 """
 import argparse
 import os
-import sys
 import time
 from itertools import islice
 from urllib.parse import quote

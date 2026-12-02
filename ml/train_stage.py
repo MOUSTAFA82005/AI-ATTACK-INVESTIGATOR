@@ -23,7 +23,6 @@ import argparse
 import os
 
 import joblib
-import numpy as np
 import pandas as pd
 from sklearn.utils.class_weight import compute_sample_weight
 from xgboost import XGBClassifier

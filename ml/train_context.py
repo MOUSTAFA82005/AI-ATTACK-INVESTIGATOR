@@ -26,7 +26,7 @@ import pandas as pd
 
 from backend.app.log_parser import decode, parse_log
 from eval.match_labels import match
-from ml.context_model import LABEL_OF, MODEL_PATH, PASSWORD, context_features, fit, target, training_target
+from ml.context_model import LABEL_OF, MODEL_PATH, PASSWORD, context_features, fit, training_target
 from ml.sessions import field_names, is_login_attempt
 from ml.detector import MODEL_PATH as DETECTOR_PATH, to_frame
 

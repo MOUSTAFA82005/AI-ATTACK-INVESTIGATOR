@@ -117,10 +117,6 @@ def soft_not_found(d):
     return ok & size.isin(catch) & ~shape.isin(common)
 
 
-def _resource(path):
-    return _id_of(path)[0]
-
-
 def field_names(path, body=""):
     """Names of the fields a request sends, in the query string and in the body (form or JSON)."""
     query = str(path or "").partition("?")[2]

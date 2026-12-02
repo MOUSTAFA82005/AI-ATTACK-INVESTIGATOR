@@ -257,10 +257,6 @@ class Auth:
                 return "expired"
             return "wrong"
 
-    def end_ticket(self, ticket):
-        with self._lock:
-            self._tickets.pop(ticket or "", None)
-
     def end_tickets_of(self, user_id, purpose):
         with self._lock:
             self._tickets = {k: v for k, v in self._tickets.items() if not (v["user"] == user_id and v["purpose"] == purpose)}
