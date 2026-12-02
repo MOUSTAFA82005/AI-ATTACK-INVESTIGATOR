@@ -9,6 +9,7 @@ blocked or rate-limited, and the page says why. The model's own action is kept i
 This runs after the analysis (backend/app/main.py, /investigate), so the sealed-test path
 (main._investigate) is unchanged.
 """
+
 import ipaddress
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -18,7 +19,7 @@ from backend.app.auth import get_auth, require_user
 
 router = APIRouter()
 
-MAX_TRUSTED = 200          # per account
+MAX_TRUSTED = 200  # per account
 MAX_NOTE = 80
 
 
@@ -72,8 +73,10 @@ def apply_trusted(result, nets):
         if s.get("action") in ("block", "rate_limit"):
             s["model_action"] = s["action"]
             s["action"] = "allow"
-            s["action_reason"] = (f"Trusted address: the model suggested {s['model_action'].replace('_', ' ')}, "
-                                  "but this address is on your trusted list, so it is only shown.")
+            s["action_reason"] = (
+                f"Trusted address: the model suggested {s['model_action'].replace('_', ' ')}, "
+                "but this address is on your trusted list, so it is only shown."
+            )
     result["trusted_visitors"] = marked
     return marked
 

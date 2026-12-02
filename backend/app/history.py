@@ -4,6 +4,7 @@ Every investigation a user runs is saved for that user only (backend/app/db.py).
 summarize() keeps the small numbers the lists and charts need, so the home page never
 has to open the full results.
 """
+
 from collections import Counter
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -39,11 +40,26 @@ def summarize(result, seconds=None):
         "actions": {a: sum(1 for s in flagged if s.get("action") == a) for a in ACTIONS},
         "stages": {st: sum(1 for s in sessions if st in (s.get("stage_path") or [])) for st in STAGES},
         "types": dict(types.most_common()),
-        "top_sessions": [{"ip": s.get("ip"), "risk_score": s.get("risk_score"), "risk_level": s.get("risk_level"),
-                          "action": s.get("action"), "attack_types": (s.get("attack_types") or [])[:3]} for s in top],
-        "flagged_visitors": [{"ip": s.get("ip"), "risk_score": s.get("risk_score"), "risk_level": s.get("risk_level"),
-                              "action": s.get("action"), "attack_types": (s.get("attack_types") or [])[:3]}
-                             for s in sorted(flagged, key=lambda s: -s.get("risk_score", 0))[:500]],
+        "top_sessions": [
+            {
+                "ip": s.get("ip"),
+                "risk_score": s.get("risk_score"),
+                "risk_level": s.get("risk_level"),
+                "action": s.get("action"),
+                "attack_types": (s.get("attack_types") or [])[:3],
+            }
+            for s in top
+        ],
+        "flagged_visitors": [
+            {
+                "ip": s.get("ip"),
+                "risk_score": s.get("risk_score"),
+                "risk_level": s.get("risk_level"),
+                "action": s.get("action"),
+                "attack_types": (s.get("attack_types") or [])[:3],
+            }
+            for s in sorted(flagged, key=lambda s: -s.get("risk_score", 0))[:500]
+        ],
         "log_start": times[0] if times else None,
         "log_end": times[-1] if times else None,
         "seconds": round(seconds, 1) if seconds is not None else None,
@@ -66,7 +82,9 @@ def statistics(items):
             ip = s.get("ip")
             if not ip:
                 continue
-            a = attackers.setdefault(ip, {"ip": ip, "risk_score": 0, "risk_level": "none", "seen_in": 0, "actions": Counter()})
+            a = attackers.setdefault(
+                ip, {"ip": ip, "risk_score": 0, "risk_level": "none", "seen_in": 0, "actions": Counter()}
+            )
             a["seen_in"] += 1
             a["actions"][s.get("action")] += 1
             if (s.get("risk_score") or 0) > a["risk_score"]:
@@ -82,9 +100,17 @@ def statistics(items):
         "stages": {st: stages.get(st, 0) for st in STAGES},
         "types": dict(types.most_common()),
         "top_attackers": top,
-        "trend": [{"id": it["id"], "created_at": it["created_at"], "filename": it.get("filename"),
-                   "parsed": it.get("parsed", 0), "attack_requests": it.get("attack_requests", 0),
-                   "sessions_flagged": it.get("sessions_flagged", 0)} for it in reversed(items[:12])],
+        "trend": [
+            {
+                "id": it["id"],
+                "created_at": it["created_at"],
+                "filename": it.get("filename"),
+                "parsed": it.get("parsed", 0),
+                "attack_requests": it.get("attack_requests", 0),
+                "sessions_flagged": it.get("sessions_flagged", 0),
+            }
+            for it in reversed(items[:12])
+        ],
         "recent": items[:6],
     }
 

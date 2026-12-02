@@ -7,6 +7,7 @@ Saved results are the /investigate answers after masking (paths and bodies alrea
 masked), stored zlib-compressed. Every query on investigations is scoped to one user,
 so a user can never read another user's results.
 """
+
 import json
 import os
 import sqlite3
@@ -92,9 +93,11 @@ class Store:
     def add_user(self, username, password_record, email=None, status="pending"):
         """Returns the new id, or None when the user name or e-mail is taken (both ignore upper/lower case)."""
         try:
-            return self._exec("INSERT INTO users (username, email, password, totp_secret, status, created_at) "
-                              "VALUES (?, ?, ?, '', ?, ?)",
-                              (username, email, json.dumps(password_record), status, time.time()))
+            return self._exec(
+                "INSERT INTO users (username, email, password, totp_secret, status, created_at) "
+                "VALUES (?, ?, ?, '', ?, ?)",
+                (username, email, json.dumps(password_record), status, time.time()),
+            )
         except sqlite3.IntegrityError:
             return None
 
@@ -111,15 +114,19 @@ class Store:
     def delete_unconfirmed(self, older_than):
         """Drop sign-ups that never confirmed their e-mail, so they do not hold a name or address forever."""
         with self._lock, self._db:
-            return self._db.execute("DELETE FROM users WHERE totp_confirmed = 0 AND created_at < ?", (older_than,)).rowcount
+            return self._db.execute(
+                "DELETE FROM users WHERE totp_confirmed = 0 AND created_at < ?", (older_than,)
+            ).rowcount
 
     def user_by_id(self, user_id):
         return self._user(self._q("SELECT * FROM users WHERE id = ?", (user_id,), one=True))
 
     def users(self):
-        rows = self._q("SELECT u.id, u.username, u.email, u.status, u.totp_confirmed, u.created_at, u.last_login, "
-                       "(SELECT COUNT(*) FROM investigations i WHERE i.user_id = u.id) AS investigations "
-                       "FROM users u ORDER BY u.status = 'pending' DESC, u.created_at")
+        rows = self._q(
+            "SELECT u.id, u.username, u.email, u.status, u.totp_confirmed, u.created_at, u.last_login, "
+            "(SELECT COUNT(*) FROM investigations i WHERE i.user_id = u.id) AS investigations "
+            "FROM users u ORDER BY u.status = 'pending' DESC, u.created_at"
+        )
         return [dict(r) for r in rows]
 
     def update_user(self, user_id, **fields):
@@ -141,8 +148,10 @@ class Store:
     # ------------------------------------------------------------------ investigations
     def save_investigation(self, user_id, filename, summary, result):
         blob = zlib.compress(json.dumps(result, separators=(",", ":")).encode("utf-8"), 6)
-        return self._exec("INSERT INTO investigations (user_id, created_at, filename, summary, result) VALUES (?, ?, ?, ?, ?)",
-                          (user_id, time.time(), filename, json.dumps(summary), blob))
+        return self._exec(
+            "INSERT INTO investigations (user_id, created_at, filename, summary, result) VALUES (?, ?, ?, ?, ?)",
+            (user_id, time.time(), filename, json.dumps(summary), blob),
+        )
 
     def count_investigations(self, user_id):
         return self._q("SELECT COUNT(*) AS n FROM investigations WHERE user_id = ?", (user_id,), one=True)["n"]
@@ -150,12 +159,17 @@ class Store:
     def investigations(self, user_id, limit=None):
         sql = "SELECT id, created_at, filename, summary FROM investigations WHERE user_id = ? ORDER BY created_at DESC, id DESC"
         rows = self._q(sql + (" LIMIT ?" if limit else ""), (user_id, limit) if limit else (user_id,))
-        return [{"id": r["id"], "created_at": r["created_at"], "filename": r["filename"], **json.loads(r["summary"])}
-                for r in rows]
+        return [
+            {"id": r["id"], "created_at": r["created_at"], "filename": r["filename"], **json.loads(r["summary"])}
+            for r in rows
+        ]
 
     def investigation(self, user_id, inv_id):
-        row = self._q("SELECT id, created_at, result FROM investigations WHERE id = ? AND user_id = ?",
-                      (inv_id, user_id), one=True)
+        row = self._q(
+            "SELECT id, created_at, result FROM investigations WHERE id = ? AND user_id = ?",
+            (inv_id, user_id),
+            one=True,
+        )
         if row is None:
             return None
         result = json.loads(zlib.decompress(row["result"]))
@@ -163,14 +177,18 @@ class Store:
 
     def delete_investigation(self, user_id, inv_id):
         with self._lock, self._db:
-            return self._db.execute("DELETE FROM investigations WHERE id = ? AND user_id = ?", (inv_id, user_id)).rowcount
+            return self._db.execute(
+                "DELETE FROM investigations WHERE id = ? AND user_id = ?", (inv_id, user_id)
+            ).rowcount
 
     # ------------------------------------------------------------------ trusted addresses
     # Addresses an account trusts (an office NAT, its own proxy, a monitoring service). Visitors from them are
     # still scored and shown, but never blocked or rate-limited for that account (see backend/app/trusted.py).
     def trusted(self, user_id):
-        rows = self._q("SELECT id, address, note, created_at FROM trusted_addresses WHERE user_id = ? ORDER BY created_at, id",
-                       (user_id,))
+        rows = self._q(
+            "SELECT id, address, note, created_at FROM trusted_addresses WHERE user_id = ? ORDER BY created_at, id",
+            (user_id,),
+        )
         return [dict(r) for r in rows]
 
     def count_trusted(self, user_id):
@@ -179,11 +197,15 @@ class Store:
     def add_trusted(self, user_id, address, note=""):
         """Returns the new id, or None when this account already trusts that address."""
         try:
-            return self._exec("INSERT INTO trusted_addresses (user_id, address, note, created_at) VALUES (?, ?, ?, ?)",
-                              (user_id, address, note, time.time()))
+            return self._exec(
+                "INSERT INTO trusted_addresses (user_id, address, note, created_at) VALUES (?, ?, ?, ?)",
+                (user_id, address, note, time.time()),
+            )
         except sqlite3.IntegrityError:
             return None
 
     def delete_trusted(self, user_id, item_id):
         with self._lock, self._db:
-            return self._db.execute("DELETE FROM trusted_addresses WHERE id = ? AND user_id = ?", (item_id, user_id)).rowcount
+            return self._db.execute(
+                "DELETE FROM trusted_addresses WHERE id = ? AND user_id = ?", (item_id, user_id)
+            ).rowcount

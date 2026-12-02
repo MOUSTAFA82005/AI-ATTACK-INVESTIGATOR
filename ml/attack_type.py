@@ -18,6 +18,7 @@ baseline, and used when no model file exists.
 
 See notebooks/08_attack_type.ipynb and notebooks/20_learned_models.ipynb.
 """
+
 import re
 
 import joblib
@@ -29,13 +30,24 @@ from ml.features import _COMPILED, _TAUTOLOGY, _dec, new_family_hits, user_value
 OLD_TYPES = ["sqli", "xss", "traversal", "cmdi"]
 NEW_TYPES = ["ssrf", "xxe", "ssti", "nosql", "log4shell", "ldap", "xpath"]
 TYPES = OLD_TYPES + NEW_TYPES
-CLASSES = TYPES + ["scan"]                          # what the model can answer
+CLASSES = TYPES + ["scan"]  # what the model can answer
 TYPE_MODEL_PATH = ROOT / "models" / "attack_type.joblib"
 _FAMILY = {"sql": "sqli", "xss": "xss", "trav": "traversal", "cmd": "cmdi"}
-_NEW_FAMILY = {"log4j": "log4shell"}               # feature name -> type name
-_ALWAYS = ["log4shell", "xxe"]                      # if present, the type (see the note above)
-_TIE_ORDER = ["log4shell", "xxe", "ssti", "nosql", "ldap", "xpath", "ssrf",
-              "cmdi", "xss", "traversal", "sqli"]     # used only without the model
+_NEW_FAMILY = {"log4j": "log4shell"}  # feature name -> type name
+_ALWAYS = ["log4shell", "xxe"]  # if present, the type (see the note above)
+_TIE_ORDER = [
+    "log4shell",
+    "xxe",
+    "ssti",
+    "nosql",
+    "ldap",
+    "xpath",
+    "ssrf",
+    "cmdi",
+    "xss",
+    "traversal",
+    "sqli",
+]  # used only without the model
 
 
 def rule_scores(method, path, body=""):
@@ -45,7 +57,7 @@ def rule_scores(method, path, body=""):
     s = {}
     for fam, pats in _COMPILED.items():
         hits = sum(bool(p.search(text)) for p in pats)
-        if fam in ("trav", "xss"):                      # these can also sit in the path
+        if fam in ("trav", "xss"):  # these can also sit in the path
             hits += sum(bool(p.search(url_path)) for p in pats)
         s[_FAMILY[fam]] = hits
     s["sqli"] += int(bool(_TAUTOLOGY.search(text)))
@@ -97,12 +109,13 @@ def type_features(methods, paths, bodies):
 # test (post-hoc, product only: a real PHP web-shell upload in a demo log was typed sqli); no reported
 # number uses it.
 _CODE = re.compile(
-    r"<\?(?:php\b|=)"                                                    # PHP open tag
+    r"<\?(?:php\b|=)"  # PHP open tag
     r"|\b(?:passthru|shell_exec|proc_open|pcntl_exec|file_put_contents|base64_decode|gzinflate|"
-    r"str_rot13|call_user_func(?:_array)?|create_function)\s*\("           # PHP-only functions
-    r"|\\think\\app/invokefunction|function=call_user_func",                 # ThinkPHP RCE
-    re.I)
-_KEEP = {"ssti", "xxe", "log4shell", "cmdi"}         # already a code-execution type: keep it
+    r"str_rot13|call_user_func(?:_array)?|create_function)\s*\("  # PHP-only functions
+    r"|\\think\\app/invokefunction|function=call_user_func",  # ThinkPHP RCE
+    re.I,
+)
+_KEEP = {"ssti", "xxe", "log4shell", "cmdi"}  # already a code-execution type: keep it
 
 
 def is_code_injection(path, body=""):

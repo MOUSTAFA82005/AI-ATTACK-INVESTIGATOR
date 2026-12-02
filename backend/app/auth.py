@@ -17,6 +17,7 @@ per account (ACCOUNT_MAX_FAILURES per ACCOUNT_WINDOW), and e-mails per address (
 Server commands (python -m backend.app.auth --help): create, list, approve, disable, enable,
 reset-password, set-email, rename, delete.
 """
+
 import argparse
 import getpass
 import hashlib
@@ -34,23 +35,23 @@ from fastapi import HTTPException, Request
 from backend.app.db import Store
 
 COOKIE = "aai_session"
-SESSION_SECONDS = 8 * 3600          # a login lasts one working day at most ...
-SESSION_IDLE_SECONDS = 2 * 3600     # ... and ends sooner after this long without any request
-CODE_SECONDS = 600                  # an e-mailed code works for 10 minutes ...
-CODE_TRIES = 5                      # ... and for at most this many wrong guesses
-RESEND_SECONDS = 30                 # wait between two codes for the same ticket
+SESSION_SECONDS = 8 * 3600  # a login lasts one working day at most ...
+SESSION_IDLE_SECONDS = 2 * 3600  # ... and ends sooner after this long without any request
+CODE_SECONDS = 600  # an e-mailed code works for 10 minutes ...
+CODE_TRIES = 5  # ... and for at most this many wrong guesses
+RESEND_SECONDS = 30  # wait between two codes for the same ticket
 CODE_DIGITS = 6
-MAX_FAILURES = 5                    # failed attempts allowed per address ...
-FAILURE_WINDOW = 60                 # ... in this many seconds, then 429 until the window passes
-ACCOUNT_MAX_FAILURES = 10           # wrong passwords or codes for ONE account, from any address ...
-ACCOUNT_WINDOW = 15 * 60            # ... in this many seconds (stops slow guessing from many addresses)
-MAIL_MAX = 5                        # e-mails to one address ...
-MAIL_WINDOW = 3600                  # ... per hour (nobody can flood someone's inbox through the sign-up page)
+MAX_FAILURES = 5  # failed attempts allowed per address ...
+FAILURE_WINDOW = 60  # ... in this many seconds, then 429 until the window passes
+ACCOUNT_MAX_FAILURES = 10  # wrong passwords or codes for ONE account, from any address ...
+ACCOUNT_WINDOW = 15 * 60  # ... in this many seconds (stops slow guessing from many addresses)
+MAIL_MAX = 5  # e-mails to one address ...
+MAIL_WINDOW = 3600  # ... per hour (nobody can flood someone's inbox through the sign-up page)
 MIN_PASSWORD_LENGTH = 12
 MAX_PASSWORD_LENGTH = 256
 USERNAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{2,31}$")
 EMAIL = re.compile(r"^[^@\s]{1,64}@[^@\s.]+(\.[^@\s.]+)+$")
-SCRYPT = {"n": 2 ** 14, "r": 8, "p": 1}   # standard interactive-login cost
+SCRYPT = {"n": 2**14, "r": 8, "p": 1}  # standard interactive-login cost
 
 
 # ------------------------------------------------------------------ passwords and addresses
@@ -66,10 +67,44 @@ def make_record(password):
 
 # Passwords people pick first; refused even when they pass the other rules (lower-case, compared
 # after removing digits and symbols, so "Password123!" counts as "password").
-COMMON_WORDS = {"password", "passw", "qwerty", "qwertyuiop", "asdfgh", "zxcvbn", "letmein", "welcome", "admin",
-                "administrator", "iloveyou", "monkey", "dragon", "football", "baseball", "sunshine", "princess",
-                "master", "shadow", "superman", "batman", "trustno", "abc", "abcdef", "abcdefgh", "test", "user",
-                "login", "secret", "changeme", "default", "talon", "investigator", "attack", "egypt", "cairo"}
+COMMON_WORDS = {
+    "password",
+    "passw",
+    "qwerty",
+    "qwertyuiop",
+    "asdfgh",
+    "zxcvbn",
+    "letmein",
+    "welcome",
+    "admin",
+    "administrator",
+    "iloveyou",
+    "monkey",
+    "dragon",
+    "football",
+    "baseball",
+    "sunshine",
+    "princess",
+    "master",
+    "shadow",
+    "superman",
+    "batman",
+    "trustno",
+    "abc",
+    "abcdef",
+    "abcdefgh",
+    "test",
+    "user",
+    "login",
+    "secret",
+    "changeme",
+    "default",
+    "talon",
+    "investigator",
+    "attack",
+    "egypt",
+    "cairo",
+}
 
 
 def password_rules(password, username="", email=""):
@@ -78,7 +113,10 @@ def password_rules(password, username="", email=""):
     personal = [x.lower() for x in (username, (email or "").split("@")[0]) if x and len(x) >= 3]
     return [
         (f"At least {MIN_PASSWORD_LENGTH} characters", len(password) >= MIN_PASSWORD_LENGTH),
-        ("An upper-case and a lower-case letter", bool(re.search(r"[A-Z]", password) and re.search(r"[a-z]", password))),
+        (
+            "An upper-case and a lower-case letter",
+            bool(re.search(r"[A-Z]", password) and re.search(r"[a-z]", password)),
+        ),
         ("A number", bool(re.search(r"[0-9]", password))),
         ("A symbol, such as ! @ # $ or a space", bool(re.search(r"[^A-Za-z0-9]", password))),
         ("Not your user name or e-mail", not any(x in password.lower() for x in personal)),
@@ -129,7 +167,7 @@ def masked(email):
 
 
 def new_code():
-    return str(secrets.randbelow(10 ** CODE_DIGITS)).zfill(CODE_DIGITS)
+    return str(secrets.randbelow(10**CODE_DIGITS)).zfill(CODE_DIGITS)
 
 
 def clean_code(code):
@@ -143,12 +181,12 @@ class Auth:
 
     def __init__(self, store):
         self.store = store
-        self._sessions = {}                    # token -> [user id, expiry time, last request time]
-        self._tickets = {}                     # ticket -> dict(user, purpose, code hash, expiry, tries, sent)
-        self._failures = defaultdict(deque)    # key -> times of recent events (failures, e-mails sent)
+        self._sessions = {}  # token -> [user id, expiry time, last request time]
+        self._tickets = {}  # ticket -> dict(user, purpose, code hash, expiry, tries, sent)
+        self._failures = defaultdict(deque)  # key -> times of recent events (failures, e-mails sent)
         self._lock = threading.Lock()
-        self._key = secrets.token_bytes(32)    # keys the code hashes; new on every start
-        self._dummy = make_record(secrets.token_hex(8))   # same cost for unknown addresses
+        self._key = secrets.token_bytes(32)  # keys the code hashes; new on every start
+        self._dummy = make_record(secrets.token_hex(8))  # same cost for unknown addresses
 
     @property
     def configured(self):
@@ -172,7 +210,7 @@ class Auth:
         while q and now - q[0] >= window:
             q.popleft()
         if not q:
-            del self._failures[key]            # keep the table small
+            del self._failures[key]  # keep the table small
             return deque()
         return q
 
@@ -209,8 +247,15 @@ class Auth:
         ticket, code = secrets.token_urlsafe(32), new_code()
         with self._lock:
             self._tickets = {t: v for t, v in self._tickets.items() if v["expires"] > now}
-            self._tickets[ticket] = {"user": user_id, "purpose": purpose, "hash": self._hash(code),
-                                     "expires": now + CODE_SECONDS, "tries": 0, "sent": now, "decoy": decoy_email}
+            self._tickets[ticket] = {
+                "user": user_id,
+                "purpose": purpose,
+                "hash": self._hash(code),
+                "expires": now + CODE_SECONDS,
+                "tries": 0,
+                "sent": now,
+                "decoy": decoy_email,
+            }
         return ticket, code
 
     def _owner(self, t):
@@ -259,15 +304,18 @@ class Auth:
 
     def end_tickets_of(self, user_id, purpose):
         with self._lock:
-            self._tickets = {k: v for k, v in self._tickets.items() if not (v["user"] == user_id and v["purpose"] == purpose)}
+            self._tickets = {
+                k: v for k, v in self._tickets.items() if not (v["user"] == user_id and v["purpose"] == purpose)
+            }
 
     # ---------------------------------------------------------------- sessions
     def start_session(self, user_id, now=None):
         now = time.time() if now is None else now
         token = secrets.token_urlsafe(32)
         with self._lock:
-            self._sessions = {t: v for t, v in self._sessions.items()
-                              if v[1] > now and now - v[2] < SESSION_IDLE_SECONDS}
+            self._sessions = {
+                t: v for t, v in self._sessions.items() if v[1] > now and now - v[2] < SESSION_IDLE_SECONDS
+            }
             self._sessions[token] = [user_id, now + SESSION_SECONDS, now]
         return token
 
@@ -342,8 +390,12 @@ def bootstrap_from_env(store, env=None):
     email, password = normal_email(env.get("AAI_ADMIN_EMAIL", "")), env.get("AAI_ADMIN_PASSWORD", "")
     name = normal_username(env.get("AAI_ADMIN_USER", "") or "admin")
     if email and password and store.user_by_email(email) is None:
-        problem = (email_problem(email) or username_problem(name) or password_problem(password, name, email)
-                   or (store.user_by_name(name) and "the user name is taken."))
+        problem = (
+            email_problem(email)
+            or username_problem(name)
+            or password_problem(password, name, email)
+            or (store.user_by_name(name) and "the user name is taken.")
+        )
         if problem:
             print(f"Admin account not created: {problem}", file=sys.stderr)
         else:
@@ -392,9 +444,13 @@ def main(argv=None):
     sub = ap.add_subparsers(dest="cmd")
     sub.add_parser("create", help="create an active account here on the server (no e-mail needed)")
     sub.add_parser("list", help="list accounts")
-    for name, text in [("approve", "let a pending account log in"), ("disable", "stop an account from logging in"),
-                       ("enable", "let a disabled account log in again"),
-                       ("reset-password", "set a new password for an account"), ("delete", "delete an account and its results")]:
+    for name, text in [
+        ("approve", "let a pending account log in"),
+        ("disable", "stop an account from logging in"),
+        ("enable", "let a disabled account log in again"),
+        ("reset-password", "set a new password for an account"),
+        ("delete", "delete an account and its results"),
+    ]:
         sub.add_parser(name, help=text).add_argument("account", help="user name or e-mail")
     p = sub.add_parser("set-email", help="change the e-mail address of an account")
     p.add_argument("account", help="user name or e-mail")
@@ -426,7 +482,9 @@ def main(argv=None):
     if args.cmd == "list":
         for u in store.users():
             mail = "e-mail confirmed" if u["totp_confirmed"] else "e-mail not confirmed"
-            print(f"{u['username']:<24} {u['email'] or '-':<36} {u['status']:<9} {mail:<21} {u['investigations']} investigations")
+            print(
+                f"{u['username']:<24} {u['email'] or '-':<36} {u['status']:<9} {mail:<21} {u['investigations']} investigations"
+            )
         return 0
 
     user = store.user_by_login(normal_login(args.account))

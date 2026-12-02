@@ -8,6 +8,7 @@ This module only REPORTS such groups (result["campaigns"]) and marks their visit
 It never changes a visitor's risk, reasons, stage or action, and it runs after the analysis in /investigate,
 so the sealed-test path (main._investigate) is unchanged.
 """
+
 import re
 from collections import Counter
 
@@ -17,11 +18,13 @@ from backend.app.log_parser import decode, parse_log_detailed
 from ml.probes import is_known_name
 from ml.sessions import visitor_key
 
-MIN_ADDRESSES = 5        # at least this many different addresses with the same agent ...
-MIN_SHARE = 0.8          # ... and at least this share of that agent's visitors only probe (nothing served)
+MIN_ADDRESSES = 5  # at least this many different addresses with the same agent ...
+MIN_SHARE = 0.8  # ... and at least this share of that agent's visitors only probe (nothing served)
 NOT_SERVED = {301, 302, 403, 404, 410, 429}
 _SCRIPT = re.compile(r"\.(php\d?|asp|aspx|jsp|jspx|cgi|pl|cfm|action|do)$", re.I)
-_CMS = re.compile(r"/(wp-|wordpress|phpcms|phpmyadmin|plus/|dede|uploads/|admin|manager|install|setup|cgi-bin|vendor/)", re.I)
+_CMS = re.compile(
+    r"/(wp-|wordpress|phpcms|phpmyadmin|plus/|dede|uploads/|admin|manager|install|setup|cgi-bin|vendor/)", re.I
+)
 
 
 def _suspicious(path):
@@ -76,17 +79,19 @@ def find_campaigns(result, raw):
         paths = Counter(t["path"] for s in probes for t in s["timeline"])
         statuses = Counter(int(t["status"]) for s in probes for t in s["timeline"])
         times = sorted(t["timestamp"] for s in probes for t in s["timeline"] if t.get("timestamp"))
-        found.append({
-            "user_agent": ua,
-            "addresses": addresses,
-            "visitors": len(probes),
-            "requests": sum(len(s["timeline"]) for s in probes),
-            "examples": [p for p, _ in paths.most_common(8)],
-            "statuses": {str(k): v for k, v in sorted(statuses.items())},
-            "first": times[0] if times else None,
-            "last": times[-1] if times else None,
-            "_sessions": [s["session"] for s in probes],
-        })
+        found.append(
+            {
+                "user_agent": ua,
+                "addresses": addresses,
+                "visitors": len(probes),
+                "requests": sum(len(s["timeline"]) for s in probes),
+                "examples": [p for p, _ in paths.most_common(8)],
+                "statuses": {str(k): v for k, v in sorted(statuses.items())},
+                "first": times[0] if times else None,
+                "last": times[-1] if times else None,
+                "_sessions": [s["session"] for s in probes],
+            }
+        )
 
     found.sort(key=lambda c: (-len(c["addresses"]), c["user_agent"]))
     marks = {}

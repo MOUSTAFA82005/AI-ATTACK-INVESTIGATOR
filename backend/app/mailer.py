@@ -16,6 +16,7 @@ Without AAI_SMTP_HOST the server runs in "console mode": the code is printed in 
 terminal instead of being sent. That is for trying the site on your own laptop only; behind the
 hosted demo's proxy (AAI_BEHIND_PROXY=1) console mode is refused, because nobody could read it.
 """
+
 import html
 import os
 import smtplib
@@ -37,10 +38,14 @@ LINES = {
     "login": "Use this code to finish logging in.",
     "verify": "Use this code to confirm your e-mail address and finish creating your account.",
     "change": "Use this code to change your password.",
-    "exists": ("Someone tried to create a new account with this e-mail address, but you already have one. "
-               "If it was you, log in instead. If it was not you, nothing changed and you can ignore this e-mail."),
-    "changed": ("The password of your account was just changed and every login was ended. "
-                "If you did not do this, ask the project team to lock the account now."),
+    "exists": (
+        "Someone tried to create a new account with this e-mail address, but you already have one. "
+        "If it was you, log in instead. If it was not you, nothing changed and you can ignore this e-mail."
+    ),
+    "changed": (
+        "The password of your account was just changed and every login was ended. "
+        "If you did not do this, ask the project team to lock the account now."
+    ),
 }
 # Purposes that carry no code: the e-mail only tells the owner that something happened.
 NOTICES = {"exists", "changed"}
@@ -57,7 +62,15 @@ LOGO = Path(__file__).with_name("assets") / "mail-logo.png"
 
 # Colours from the site's theme (frontend/static/css/base.css). E-mail clients ignore CSS
 # variables, so every style is written inline on tables.
-INK, CARD, LINE, BOX, ACCENT, ACCENT2, ACCENT3 = "#070b18", "#0e1428", "#262d45", "#141b36", "#8f9bff", "#4fe3d1", "#c88bff"
+INK, CARD, LINE, BOX, ACCENT, ACCENT2, ACCENT3 = (
+    "#070b18",
+    "#0e1428",
+    "#262d45",
+    "#141b36",
+    "#8f9bff",
+    "#4fe3d1",
+    "#c88bff",
+)
 FONT = "'Segoe UI', Roboto, Helvetica, Arial, sans-serif"
 MONO = "'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace"
 
@@ -66,8 +79,10 @@ MONO = "'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace"
 # 2. text is white and sits inside two blend layers that only Gmail applies (the "u + .body"
 #    selector matches only there); they undo Gmail's colour change. Grey text is white with
 #    opacity, so it survives too.
-GMAIL_FIX = ("u + .body .gm-screen{background:#000;mix-blend-mode:screen;}"
-             "u + .body .gm-diff{background:#000;mix-blend-mode:difference;}")
+GMAIL_FIX = (
+    "u + .body .gm-screen{background:#000;mix-blend-mode:screen;}"
+    "u + .body .gm-diff{background:#000;mix-blend-mode:difference;}"
+)
 
 
 def _bg(color):
@@ -76,7 +91,7 @@ def _bg(color):
 
 def _text(inner, css):
     """White text that keeps its colour in Gmail's dark mode."""
-    return (f'<div class="gm-screen"><div class="gm-diff"><div style="color:#ffffff;{css}">{inner}</div></div></div>')
+    return f'<div class="gm-screen"><div class="gm-diff"><div style="color:#ffffff;{css}">{inner}</div></div></div>'
 
 
 def build_html(code, purpose, logo_cid=None):
@@ -88,11 +103,14 @@ def build_html(code, purpose, logo_cid=None):
         f'<td {_bg(ACCENT)}padding:1px;border-radius:12px;">'
         f'<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>'
         f'<td align="center" width="44" height="54" {_bg(BOX)}width:44px;height:54px;border-radius:11px;">'
-        + _text(html.escape(d), f"font:700 28px/54px {MONO};") + '</td></tr></table></td>'
+        + _text(html.escape(d), f"font:700 28px/54px {MONO};")
+        + '</td></tr></table></td>'
         + ('<td style="width:8px;font-size:0;">&nbsp;</td>' if i < len(code) - 1 else "")
-        for i, d in enumerate(code))
-    logo = (f'<img src="cid:{logo_cid}" width="44" height="44" alt="" style="display:block;border:0;">'
-            if logo_cid else "")
+        for i, d in enumerate(code)
+    )
+    logo = (
+        f'<img src="cid:{logo_cid}" width="44" height="44" alt="" style="display:block;border:0;">' if logo_cid else ""
+    )
     if code:
         preheader = f"{html.escape(code)} is your {APP} code. It works once, for 10 minutes."
         code_block = f"""        <tr><td align="center" style="padding:26px 20px 12px;">
@@ -101,13 +119,17 @@ def build_html(code, purpose, logo_cid=None):
         <tr><td align="center" style="padding:6px 36px 30px;">
           {_text("The code works once and ends in <b>10 minutes</b>.", f"font:400 13px/1.6 {FONT};opacity:.6;")}
         </td></tr>"""
-        footer = ("Did not ask for this? Ignore this e-mail. Nobody can log in without your password, "
-                  "and we will never ask you for this code.")
+        footer = (
+            "Did not ask for this? Ignore this e-mail. Nobody can log in without your password, "
+            "and we will never ask you for this code."
+        )
     else:
         preheader = title
         code_block = '        <tr><td style="height:26px;font-size:0;">&nbsp;</td></tr>'
         footer = "This e-mail has no code and no link. We will never ask you for your password."
-    rule = f'<div {_bg(LINE)}height:1px;line-height:1px;font-size:0;">&nbsp;</div>'.replace('bgcolor="' + LINE + '" ', "")
+    rule = f'<div {_bg(LINE)}height:1px;line-height:1px;font-size:0;">&nbsp;</div>'.replace(
+        'bgcolor="' + LINE + '" ', ""
+    )
     return f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="dark only"><meta name="supported-color-schemes" content="dark only"><title>{title}</title>
@@ -201,7 +223,8 @@ def build_message(to, code, purpose, sender):
             f"{LINES.get(purpose, 'Your code:')}\n\n    {code}\n\n"
             "The code works once and ends in 10 minutes.\n"
             "If you did not ask for it, ignore this e-mail; nobody can log in without your password.\n\n"
-            f"{APP}\n")
+            f"{APP}\n"
+        )
     else:
         msg.set_content(f"{LINES[purpose]}\n\nThis e-mail has no code and no link.\n\n{APP}\n")
     # HTML version with the falcon logo attached inline (cid:), so it shows without loading
@@ -209,8 +232,14 @@ def build_message(to, code, purpose, sender):
     cid = make_msgid(domain="talon.local")[1:-1] if LOGO.exists() else None
     msg.add_alternative(build_html(code, purpose, cid), subtype="html")
     if cid:
-        msg.get_payload()[1].add_related(LOGO.read_bytes(), maintype="image", subtype="png", cid=f"<{cid}>",
-                                         filename="talon.png", disposition="inline")
+        msg.get_payload()[1].add_related(
+            LOGO.read_bytes(),
+            maintype="image",
+            subtype="png",
+            cid=f"<{cid}>",
+            filename="talon.png",
+            disposition="inline",
+        )
     return msg
 
 
@@ -220,8 +249,11 @@ def send_code(to, code, purpose, env=None):
     if not smtp_ready(env):
         if not console_mode_allowed(env):
             raise MailError("E-mail is not set up on this server yet. Ask the project team.")
-        print(f"[console mode] {purpose} {'code' if code else 'notice'} for {to}: {code or SUBJECTS[purpose]}",
-              file=sys.stderr, flush=True)
+        print(
+            f"[console mode] {purpose} {'code' if code else 'notice'} for {to}: {code or SUBJECTS[purpose]}",
+            file=sys.stderr,
+            flush=True,
+        )
         return
     host = env["AAI_SMTP_HOST"].strip()
     port = int(env.get("AAI_SMTP_PORT") or 587)
@@ -237,10 +269,14 @@ def send_code(to, code, purpose, env=None):
         try:
             _deliver(host, p, user, password, msg)
             if i:
-                print(f"[mail] port {port} failed, sent on port {p}; set AAI_SMTP_PORT={p}", file=sys.stderr, flush=True)
+                print(
+                    f"[mail] port {port} failed, sent on port {p}; set AAI_SMTP_PORT={p}", file=sys.stderr, flush=True
+                )
             return
         except _StepError as e:
-            print(f"[mail] sending to {to} failed on port {p} at step '{e.step}': {e.detail}", file=sys.stderr, flush=True)
+            print(
+                f"[mail] sending to {to} failed on port {p} at step '{e.step}': {e.detail}", file=sys.stderr, flush=True
+            )
             if e.step == "login" or i == len(ports) - 1:
                 raise MailError("The e-mail could not be sent. Try again in a minute.") from None
 
@@ -266,8 +302,11 @@ def _deliver(host, port, user, password, msg):
     context = ssl.create_default_context()
     step = "connect"
     try:
-        s = (smtplib.SMTP_SSL(host, port, timeout=15, context=context) if port == 465
-             else smtplib.SMTP(host, port, timeout=15))
+        s = (
+            smtplib.SMTP_SSL(host, port, timeout=15, context=context)
+            if port == 465
+            else smtplib.SMTP(host, port, timeout=15)
+        )
         with s:
             if port != 465:
                 step = "tls"
@@ -284,6 +323,7 @@ def _deliver(host, port, user, password, msg):
 def save_password(path=SETTINGS_FILE):
     """Ask for the Gmail app password (hidden while typing) and store it in config/mail.env."""
     import getpass
+
     pw = getpass.getpass("Paste the Gmail app password (nothing shows while you type), then Enter: ").replace(" ", "")
     if not pw:
         sys.exit("Nothing typed, the file was not changed.")

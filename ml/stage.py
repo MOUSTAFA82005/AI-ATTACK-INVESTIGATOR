@@ -17,6 +17,7 @@ this size check is the only signal, which is a stated limitation.
 These are rules we wrote, so the stage is our definition, not a ground truth.
 See notebooks/10_attack_stage.ipynb.
 """
+
 import joblib
 import numpy as np
 import pandas as pd
@@ -28,8 +29,8 @@ STAGES = ["recon", "intrusion", "exploitation", "data_theft"]
 STAGE_MODEL_PATH = "models/stage.joblib"
 _RANK = {s: i + 1 for i, s in enumerate(STAGES)}
 
-BIG_RATIO = 3        # "much larger": at least 3 times the normal size of this endpoint ...
-BIG_BYTES = 500      # ... and at least 500 bytes more, so tiny answers do not count
+BIG_RATIO = 3  # "much larger": at least 3 times the normal size of this endpoint ...
+BIG_BYTES = 500  # ... and at least 500 bytes more, so tiny answers do not count
 
 
 def _normal_sizes(req):
@@ -51,8 +52,13 @@ def _is_big(req, normal):
 def probe_only(req):
     """True for requests that ask for a hidden file and carry no attack payload."""
     bodies = req["body"] if "body" in req else pd.Series("", index=req.index)
-    return pd.Series([_is_probe(m, p) and not any(rule_scores(m, p, b)[t] for t in TYPES)
-                      for m, p, b in zip(req["method"], req["path"], bodies)], index=req.index)
+    return pd.Series(
+        [
+            _is_probe(m, p) and not any(rule_scores(m, p, b)[t] for t in TYPES)
+            for m, p, b in zip(req["method"], req["path"], bodies)
+        ],
+        index=req.index,
+    )
 
 
 def rule_stages(req):
@@ -67,7 +73,7 @@ def rule_stages(req):
     stage[req["behaviour"] == "scan"] = "recon"
     enum = req["behaviour"] == "enumeration"
     stage[enum] = "recon"
-    stage[enum & ok] = "data_theft"                       # the object was there and was sent back
+    stage[enum & ok] = "data_theft"  # the object was there and was sent back
 
     brute = req["behaviour"] == "bruteforce"
     stage[brute] = "intrusion"
@@ -132,18 +138,24 @@ def stage_features(req):
     """One row per request of req (needs pred, behaviour, status, size, session, timestamp)."""
     from ml.attack_type import CLASSES
     from ml.context_model import context_features
+
     st = pd.to_numeric(req["status"], errors="coerce").fillna(0).astype(int)
     size = pd.to_numeric(req["size"], errors="coerce").fillna(0)
     normal = _normal_sizes(req)
     ep = req["path"].str.split("?").str[0]
     base = pd.Series([normal.get((e, s)) for e, s in zip(ep, st)], index=req.index, dtype=float)
     f = pd.DataFrame(index=req.index)
-    for name, cond in [("st_2xx", st.between(200, 299)), ("st_3xx", st.between(300, 399)),
-                       ("st_401_403", st.isin([401, 403])), ("st_404", st == 404),
-                       ("st_4xx_other", st.between(400, 499) & ~st.isin([401, 403, 404])), ("st_5xx", st >= 500)]:
+    for name, cond in [
+        ("st_2xx", st.between(200, 299)),
+        ("st_3xx", st.between(300, 399)),
+        ("st_401_403", st.isin([401, 403])),
+        ("st_404", st == 404),
+        ("st_4xx_other", st.between(400, 499) & ~st.isin([401, 403, 404])),
+        ("st_5xx", st >= 500),
+    ]:
         f[name] = cond.astype(int)
     f["size_log"] = np.log1p(size)
-    f["size_vs_normal"] = (np.log1p(size) - np.log1p(base)).fillna(0)       # 0 when the page has no normal answers
+    f["size_vs_normal"] = (np.log1p(size) - np.log1p(base)).fillna(0)  # 0 when the page has no normal answers
     f["no_normal_answer"] = base.isna().astype(int)
     # Compared with the same page inside this session (an ID sweep: the IDs that exist
     # give a different answer from the ones that do not, whatever the site's status codes).
@@ -151,8 +163,9 @@ def stage_features(req):
     f["size_vs_session_page"] = np.log1p(size) - np.log1p(size.groupby(page_sess).transform("median"))
     answer = st.astype(str) + ":" + (size // 256).astype(int).astype(str)
     # Share of this answer among the session's answers for the page (same as value_counts(normalize=True)).
-    f["answer_share_session_page"] = (answer.groupby(page_sess + [answer]).transform("size")
-                                      / answer.groupby(page_sess).transform("size"))
+    f["answer_share_session_page"] = answer.groupby(page_sess + [answer]).transform("size") / answer.groupby(
+        page_sess
+    ).transform("size")
     f["payload"] = req["pred"].astype(int)
     for b in BEHAVIOURS:
         f["beh_" + b] = (req["behaviour"] == b).astype(int)
@@ -165,18 +178,32 @@ def stage_features(req):
     # req's order. Without this the rows were misaligned whenever req was in another order (the app
     # sorts requests by time before this step; eval/final_test.py did not, so its numbers were right).
     X = X.reindex(req.index)
-    for c in ["page_popularity", "answer_pages_log", "same_page_in_session", "ids_this_resource",
-              "attempts_this_form", "form_same_answer", "s_requests"]:
+    for c in [
+        "page_popularity",
+        "answer_pages_log",
+        "same_page_in_session",
+        "ids_this_resource",
+        "attempts_this_form",
+        "form_same_answer",
+        "s_requests",
+    ]:
         f[c] = X[c].values
     # Order inside the session: what came before this request.
     order = req.sort_values(["session", "timestamp"], kind="stable").index
     r = req.loc[order]
     login_ok = (f.loc[order, "beh_bruteforce"] == 1) & (f.loc[order, "st_2xx"] == 1)
     f.loc[order, "position"] = r.groupby("session").cumcount() / r.groupby("session")["session"].transform("size")
-    f.loc[order, "big_before"] = ((f.loc[order, "size_vs_normal"] > 1) & (f.loc[order, "payload"] == 1)) \
-        .groupby(r["session"]).cummax().groupby(r["session"]).shift(fill_value=False).astype(int)
-    f.loc[order, "login_ok_before"] = login_ok.groupby(r["session"]).cummax() \
-        .groupby(r["session"]).shift(fill_value=False).astype(int)
+    f.loc[order, "big_before"] = (
+        ((f.loc[order, "size_vs_normal"] > 1) & (f.loc[order, "payload"] == 1))
+        .groupby(r["session"])
+        .cummax()
+        .groupby(r["session"])
+        .shift(fill_value=False)
+        .astype(int)
+    )
+    f.loc[order, "login_ok_before"] = (
+        login_ok.groupby(r["session"]).cummax().groupby(r["session"]).shift(fill_value=False).astype(int)
+    )
     return f.astype(float)
 
 

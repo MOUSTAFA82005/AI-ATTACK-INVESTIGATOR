@@ -18,6 +18,7 @@ defense.py - what to do about each attacker: the fix, the action, and a WAF rule
 
 See notebooks/12_defense.ipynb.
 """
+
 import json
 import re
 from collections import Counter
@@ -35,22 +36,24 @@ from ml.sessions import field_names, is_login_attempt
 from ml.stage import STAGES
 
 BLOCK_RULES_PATH = ROOT / "models" / "block_rules.joblib"
-PAYLOAD_STEPS = TYPES                    # sqli, xss, traversal, cmdi and the newer families
+PAYLOAD_STEPS = TYPES  # sqli, xss, traversal, cmdi and the newer families
 _BEHAVIOUR_STEP = {"scan": "scan", "enumeration": "enum", "bruteforce": "bruteforce"}
 _WORD = re.compile(r"[a-z][a-z0-9_]+")
 _USER_FIELD = re.compile(r"^(user(name)?|email|login|uname|account)$", re.I)
-SLOW_GAP_SECONDS = 5          # median gap between login attempts above this = spread out (slow)
-_TIME_WORDS = re.compile(r"sleep|benchmark|waitfor|pg_sleep|ping\s+-[cn]|timeout", re.I)   # as the generator
-MANY_ACCOUNTS = 4             # login attempts on at least this many user names = spraying (dev runs:
-                              # one-account guessing shows 1-3 names, because DVWA adds its own login)
+SLOW_GAP_SECONDS = 5  # median gap between login attempts above this = spread out (slow)
+_TIME_WORDS = re.compile(r"sleep|benchmark|waitfor|pg_sleep|ping\s+-[cn]|timeout", re.I)  # as the generator
+MANY_ACCOUNTS = 4  # login attempts on at least this many user names = spraying (dev runs:
+# one-account guessing shows 1-3 names, because DVWA adds its own login)
 
 
 # ------------------------------------------------------------------ evidence of one step
 def step_rows(req):
     """{session: {step: rows}} for every flagged request, step as in ml/next_step.py."""
     flagged = req[(req["pred"] == 1) | (req["session_attack"] == 1)]
-    step = [t if p == 1 else _BEHAVIOUR_STEP.get(b, "")
-            for p, b, t in zip(flagged["pred"], flagged["behaviour"], flagged["type_pred"])]
+    step = [
+        t if p == 1 else _BEHAVIOUR_STEP.get(b, "")
+        for p, b, t in zip(flagged["pred"], flagged["behaviour"], flagged["type_pred"])
+    ]
     flagged = flagged.assign(_step=step)
     flagged = flagged[flagged["_step"] != ""]
     return {s: {k: r for k, r in g.groupby("_step")} for s, g in flagged.groupby("session")}
@@ -81,14 +84,14 @@ def evidence_text(step, rows, with_step=True):
     """The evidence of one attack step as words, for the k-NN."""
     words = [step] if with_step else []
     for path in rows["path"]:
-        words += _WORD.findall(str(path).split("?", 1)[0].lower())           # page words
+        words += _WORD.findall(str(path).split("?", 1)[0].lower())  # page words
     for p, b in zip(rows["path"], rows["body"]):
-        words += [n.lower() for n in field_names(p, b)]                     # field names
-        words += _WORD.findall(_values(p, b).lower())                       # payload words
-        words += _WORD.findall(str(p).lower().replace("%", " "))            # raw (still encoded)
+        words += [n.lower() for n in field_names(p, b)]  # field names
+        words += _WORD.findall(_values(p, b).lower())  # payload words
+        words += _WORD.findall(str(p).lower().replace("%", " "))  # raw (still encoded)
     raw = " ".join(rows["path"].astype(str)) + " " + " ".join(rows["body"].astype(str))
     if re.search(r"%25[0-9a-f]{2}", raw, re.I):
-        words += ["double", "encoding", "bypass"]                         # %252F: encoded twice
+        words += ["double", "encoding", "bypass"]  # %252F: encoded twice
     if _TIME_WORDS.search(" ".join(_values(p, b) for p, b in zip(rows["path"], rows["body"]))):
         words += ["time", "based", "delay", "slow", "response"]
     status = pd.to_numeric(rows["status"], errors="coerce")
@@ -101,8 +104,11 @@ def evidence_text(step, rows, with_step=True):
     logins = rows[[is_login_attempt(m, p, b) for m, p, b in zip(rows["method"], rows["path"], rows["body"])]]
     if len(logins):
         words += ["login", "password", "attempts"]
-        words += ["many", "accounts", "different", "users"] if len(_users(logins)) >= MANY_ACCOUNTS \
+        words += (
+            ["many", "accounts", "different", "users"]
+            if len(_users(logins)) >= MANY_ACCOUNTS
             else ["one", "account", "same", "user"]
+        )
         gaps = pd.to_datetime(logins["timestamp"], utc=True, errors="coerce").diff().dt.total_seconds()
         if gaps.median() >= SLOW_GAP_SECONDS:
             words += ["slow", "spread", "over", "time"]
@@ -130,8 +136,9 @@ class FixFinder:
         q = self.vectorizer.transform([text])
         dist, idx = self.knn.kneighbors(q, n_neighbors=len(self.kb))
         order = sorted(zip(dist[0], idx[0]), key=lambda t: (round(t[0], 9), t[1]))
-        out = [(self.kb[i], round(1 - float(d), 3)) for d, i in order
-               if family is None or self.kb[i]["family"] == family]
+        out = [
+            (self.kb[i], round(1 - float(d), 3)) for d, i in order if family is None or self.kb[i]["family"] == family
+        ]
         if family is None:
             out = [(e, s) for e, s in out if s > 0]
         return out[:k]
@@ -144,8 +151,17 @@ class FixFinder:
 # tree under-blocked 61 of 129 DVWA attackers. The number of login attempts is left out
 # for the same reason: on DVWA every visitor logs in first, so a DVWA-trained tree learned
 # "no login = not an attacker" (63 of 178 Juice Shop attackers under-blocked).
-FEATURES = ["risk_score", "attack_requests", "payload_types", "failed_logins",
-            "max_ids_one_resource", "probes", "not_found", "server_errors", "stage_rank"]
+FEATURES = [
+    "risk_score",
+    "attack_requests",
+    "payload_types",
+    "failed_logins",
+    "max_ids_one_resource",
+    "probes",
+    "not_found",
+    "server_errors",
+    "stage_rank",
+]
 
 
 def session_features(sessions, req):
@@ -153,8 +169,15 @@ def session_features(sessions, req):
     s = sessions.set_index("session")
     types = req[req["pred"] == 1].groupby("session")["type_pred"].nunique()
     x = pd.DataFrame(index=s.index)
-    for c in ["risk_score", "attack_requests", "failed_logins",
-              "max_ids_one_resource", "probes", "not_found", "server_errors"]:
+    for c in [
+        "risk_score",
+        "attack_requests",
+        "failed_logins",
+        "max_ids_one_resource",
+        "probes",
+        "not_found",
+        "server_errors",
+    ]:
         x[c] = pd.to_numeric(s[c], errors="coerce").fillna(0)
     rank = {st: i + 1 for i, st in enumerate(STAGES)}
     x["stage_rank"] = s["stage"].map(rank).fillna(0) if "stage" in s else 0
@@ -167,19 +190,27 @@ def load_block_rules(path=BLOCK_RULES_PATH):
 
 
 # ------------------------------------------------------------------ 3) WAF rules
-_CRS = {"sqli": "942 (SQL injection)", "xss": "941 (XSS)", "traversal": "930 (local file inclusion)",
-        "cmdi": "932 (remote command execution)", "scan": "913 (scanner detection)",
-        "nosql": "942 (SQL injection, incl. 942290 MongoDB)", "ssrf": "934 (generic attacks, incl. SSRF)",
-        "log4shell": "944 (Java attacks, incl. Log4Shell)"}
+_CRS = {
+    "sqli": "942 (SQL injection)",
+    "xss": "941 (XSS)",
+    "traversal": "930 (local file inclusion)",
+    "cmdi": "932 (remote command execution)",
+    "scan": "913 (scanner detection)",
+    "nosql": "942 (SQL injection, incl. 942290 MongoDB)",
+    "ssrf": "934 (generic attacks, incl. SSRF)",
+    "log4shell": "944 (Java attacks, incl. Log4Shell)",
+}
 # Command injection: a shell separator followed by a command name (a separator alone also
 # appears in normal text, e.g. "Great value; $5"). Checked on the dev runs in notebook 12.
-_CMDI = (r'@rx (?i)(?:[;|`\n]|&&|&\s|\$\()\s*'
-         r'(?:cat|ls|id|whoami|uname|ifconfig|ipconfig|netstat|ping|sleep|wget|curl|nc|bash|sh|echo|type|dir)\b')
-_SHELL = re.compile(_CMDI[len("@rx (?i)"):], re.I)
+_CMDI = (
+    r'@rx (?i)(?:[;|`\n]|&&|&\s|\$\()\s*'
+    r'(?:cat|ls|id|whoami|uname|ifconfig|ipconfig|netstat|ping|sleep|wget|curl|nc|bash|sh|echo|type|dir)\b'
+)
+_SHELL = re.compile(_CMDI[len("@rx (?i)") :], re.I)
 # The newer families: the attack syntax itself (the same idea as the patterns in ml/features.py).
 _NEW_OPERATOR = {
     "ssrf": r"@rx (?i)(?:gopher|dict|file|ldap|tftp)://|(?:https?|ftp)://(?:[^/?#@]*@)?(?:localhost|127\.|"
-            r"0\.0\.0\.0|\[|169\.254\.|10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.|metadata\.google\.internal)",
+    r"0\.0\.0\.0|\[|169\.254\.|10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.|metadata\.google\.internal)",
     "xxe": r"@rx (?i)<!(?:doctype|entity)|xi:include",
     "ssti": r"@rx \{\{.*?\}\}|\{%.*?%\}|<%.*?%>|[#$*@]\{[^}]*[*+.(|'\x22][^}]*\}",
     "nosql": r"@rx (?i)\$(?:ne|eq|gt|gte|lt|lte|in|nin|regex|where|exists|expr)\b",
@@ -190,8 +221,11 @@ _NEW_OPERATOR = {
 _OPERATOR = {"sqli": "@detectSQLi", "xss": "@detectXSS", "cmdi": _CMDI, **_NEW_OPERATOR}
 # Where to look when the attack is not in one named field: an XML document is the whole body,
 # a NoSQL operator sits in the parameter NAME (user[$ne]=1), Log4Shell is often in a header.
-_TARGET = {"xxe": "REQUEST_BODY", "nosql": "ARGS_NAMES|ARGS|REQUEST_BODY",
-           "log4shell": "REQUEST_HEADERS|REQUEST_URI|ARGS|REQUEST_BODY"}
+_TARGET = {
+    "xxe": "REQUEST_BODY",
+    "nosql": "ARGS_NAMES|ARGS|REQUEST_BODY",
+    "log4shell": "REQUEST_HEADERS|REQUEST_URI|ARGS|REQUEST_BODY",
+}
 # Attackers encode twice and hide words in /**/ comments; decode and strip before matching.
 _DECODE = "t:none,t:urlDecodeUni,t:urlDecodeUni,t:removeComments"
 # Path traversal: two dots (also percent-encoded, once or many times) then a slash or backslash
@@ -207,32 +241,41 @@ def waf_rules(ip, action, steps, rule_id=1000001):
     """
     rules = []
     if action == "block":
-        rules.append(f'SecRule REMOTE_ADDR "@ipMatch {ip}" "id:{rule_id},phase:1,deny,status:403,'
-                     f'log,msg:\'AI Attack Investigator: block attacker {ip}\'"')
+        rules.append(
+            f'SecRule REMOTE_ADDR "@ipMatch {ip}" "id:{rule_id},phase:1,deny,status:403,'
+            f'log,msg:\'AI Attack Investigator: block attacker {ip}\'"'
+        )
         rules.append(f"# nginx: deny {ip};")
         rule_id += 1
     for step, rows in steps.items():
         page = Counter(str(p).split("?", 1)[0] for p in rows["path"]).most_common(1)[0][0]
-        if step == "traversal":                 # the attack is often inside the path itself
-            rules.append(f'SecRule REQUEST_URI|ARGS "{_TRAVERSAL}" "id:{rule_id},phase:2,deny,status:403,'
-                         f'msg:\'path traversal\'"')
+        if step == "traversal":  # the attack is often inside the path itself
+            rules.append(
+                f'SecRule REQUEST_URI|ARGS "{_TRAVERSAL}" "id:{rule_id},phase:2,deny,status:403,msg:\'path traversal\'"'
+            )
             rules.append(f"# also enable OWASP CRS rule group {_CRS[step]}")
             rule_id += 1
         elif step in _OPERATOR:
             fields = Counter(n for p, b in zip(rows["path"], rows["body"]) for n in field_names(p, b))
             target = _TARGET.get(step) or "|".join(f"ARGS:{n}" for n, _ in fields.most_common(3)) or "ARGS"
-            rules.append(f'SecRule REQUEST_FILENAME "@streq {page}" "id:{rule_id},phase:2,deny,status:403,'
-                         f'chain,msg:\'{step} on {page}\'"\n    SecRule {target} "{_OPERATOR[step]}" "{_DECODE}"')
+            rules.append(
+                f'SecRule REQUEST_FILENAME "@streq {page}" "id:{rule_id},phase:2,deny,status:403,'
+                f'chain,msg:\'{step} on {page}\'"\n    SecRule {target} "{_OPERATOR[step]}" "{_DECODE}"'
+            )
             if step in _CRS:
                 rules.append(f"# also enable OWASP CRS rule group {_CRS[step]}")
             rule_id += 1
         elif step == "bruteforce":
-            rules.append("# nginx: limit_req_zone $binary_remote_addr zone=login:10m rate=5r/m;\n"
-                         f"# nginx: location = {page} {{ limit_req zone=login burst=3 nodelay; }}")
+            rules.append(
+                "# nginx: limit_req_zone $binary_remote_addr zone=login:10m rate=5r/m;\n"
+                f"# nginx: location = {page} {{ limit_req zone=login burst=3 nodelay; }}"
+            )
         elif step == "enum":
-            rules.append("# nginx: limit_req_zone $binary_remote_addr zone=objects:10m rate=30r/m;\n"
-                         f"# nginx: location ^~ {page.rsplit('/', 1)[0] or page} "
-                         "{ limit_req zone=objects burst=10; }")
+            rules.append(
+                "# nginx: limit_req_zone $binary_remote_addr zone=objects:10m rate=30r/m;\n"
+                f"# nginx: location ^~ {page.rsplit('/', 1)[0] or page} "
+                "{ limit_req zone=objects burst=10; }"
+            )
         elif step == "scan":
             rules.append(r'# nginx: location ~ /\.(?!well-known) { deny all; }  # hidden files (.git, .env)')
             rules.append(r"# nginx: location ~* \.(bak|old|swp|orig|sql)$ { deny all; }  # backups")
@@ -246,9 +289,9 @@ def waf_rules(ip, action, steps, rule_id=1000001):
 # learned "one attack request = allow" (risk 15), which is right for a stray SQLi/XSS-looking request
 # (most false alarms look like that) but not for a confident code-execution payload: a web shell
 # upload in a real demo log was shown as low risk / allow.
-CODE_EXEC_TYPES = {"log4shell", "ssti", "xxe"}   # these always run code; "cmdi" needs the evidence below
+CODE_EXEC_TYPES = {"log4shell", "ssti", "xxe"}  # these always run code; "cmdi" needs the evidence below
 CODE_EXEC_MIN_PROB = 0.9
-CODE_EXEC_RISK = 70                          # "high"
+CODE_EXEC_RISK = 70  # "high"
 
 
 def runs_code(path, body, type_pred):
@@ -279,7 +322,8 @@ def escalate_code_execution(req, sessions):
             sessions.at[i, "risk_level"] = "high"
         if "reasons" in sessions:
             sessions.at[i, "reasons"] = list(sessions.at[i, "reasons"]) + [
-                "a request tries to run code or commands on the server (high risk even once)"]
+                "a request tries to run code or commands on the server (high risk even once)"
+            ]
     return sessions
 
 
@@ -299,7 +343,7 @@ def add_defense(req, sessions, finder=None, tree=None, k=2):
     x = session_features(sessions, req)
     if tree is not None:
         actions = pd.Series(tree.predict(x), index=x.index)
-    else:                                    # no trained tree: fall back to the risk level
+    else:  # no trained tree: fall back to the risk level
         level = sessions.set_index("session")["risk_level"]
         actions = level.map({"critical": "block", "high": "block", "medium": "rate_limit"}).fillna("allow")
     level = sessions.set_index("session")["risk_level"]
@@ -318,9 +362,23 @@ def add_defense(req, sessions, finder=None, tree=None, k=2):
         fixes = []
         for step, rows in st.items():
             near = finder.nearest(evidence_text(step, rows), k, family=step)
-            fixes.append({"step": step, "matches": [
-                {"id": e["id"], "title": e["title"], "owasp": e["owasp"], "cwe": e["cwe"],
-                 "source": e["source"], "similarity": sim, "fix": e["fix"]} for e, sim in near]})
+            fixes.append(
+                {
+                    "step": step,
+                    "matches": [
+                        {
+                            "id": e["id"],
+                            "title": e["title"],
+                            "owasp": e["owasp"],
+                            "cwe": e["cwe"],
+                            "source": e["source"],
+                            "similarity": sim,
+                            "fix": e["fix"],
+                        }
+                        for e, sim in near
+                    ],
+                }
+            )
         out_action.append(action)
         out_reason.append(reason)
         out_fixes.append(fixes)

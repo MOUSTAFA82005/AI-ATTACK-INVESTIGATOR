@@ -8,6 +8,7 @@ syntax itself ({ } ( ) :) is the client's code, not user input, so it is not a v
 Without this, every ordinary GraphQL request looks like an injection, and logins and
 ID sweeps inside the query are invisible.
 """
+
 import json
 import re
 
@@ -50,6 +51,7 @@ def _masked(query):
     def keep(m):
         found.append(m.group(0))
         return '"\x00%d"' % (len(found) - 1)
+
     return _STRING.sub(keep, query), found
 
 

@@ -9,6 +9,7 @@ Two levels:
 These are the features YOU design from your knowledge of attacks. They are
 combined with TF-IDF character n-grams (the automatic part) before training.
 """
+
 import functools
 import math
 import re
@@ -17,30 +18,115 @@ from urllib.parse import urlsplit, parse_qsl, unquote
 from ml import graphql
 
 # ---------- keyword families (lowercase) ----------
-SQL_WORDS = ["select", "union", "insert", "update", "delete", "drop", "sleep(",
-             "benchmark(", "information_schema", "or 1=1", "' or ", "\" or ",
-             "waitfor delay", "order by", "group by", "having", "load_file",
-             "xp_cmdshell", "concat(", "char(", "0x"]
-XSS_WORDS = ["<script", "</script", "javascript:", "onerror=", "onload=",
-             "onclick=", "onmouseover=", "alert(", "prompt(", "confirm(",
-             "document.cookie", "document.location", "<img", "<svg", "<iframe",
-             "<body", "eval(", "fromcharcode"]
-TRAVERSAL_WORDS = ["../", "..\\", "%2e%2e", "..%2f", "..%5c", "/etc/passwd",
-                   "/etc/shadow", "boot.ini", "win.ini", "/proc/self",
-                   "c:\\windows"]
-CMD_WORDS = ["; ls", ";ls", "| cat", "|cat", "`", "$(", "/bin/sh", "/bin/bash",
-             "cmd.exe", "wget ", "curl ", "nc -e", "&& ", "|| ", "whoami", "ping -c"]
-SCANNER_AGENTS = ["sqlmap", "nikto", "nmap", "hydra", "dirbuster", "gobuster",
-                  "wfuzz", "burp", "zap", "masscan", "acunetix"]
+SQL_WORDS = [
+    "select",
+    "union",
+    "insert",
+    "update",
+    "delete",
+    "drop",
+    "sleep(",
+    "benchmark(",
+    "information_schema",
+    "or 1=1",
+    "' or ",
+    "\" or ",
+    "waitfor delay",
+    "order by",
+    "group by",
+    "having",
+    "load_file",
+    "xp_cmdshell",
+    "concat(",
+    "char(",
+    "0x",
+]
+XSS_WORDS = [
+    "<script",
+    "</script",
+    "javascript:",
+    "onerror=",
+    "onload=",
+    "onclick=",
+    "onmouseover=",
+    "alert(",
+    "prompt(",
+    "confirm(",
+    "document.cookie",
+    "document.location",
+    "<img",
+    "<svg",
+    "<iframe",
+    "<body",
+    "eval(",
+    "fromcharcode",
+]
+TRAVERSAL_WORDS = [
+    "../",
+    "..\\",
+    "%2e%2e",
+    "..%2f",
+    "..%5c",
+    "/etc/passwd",
+    "/etc/shadow",
+    "boot.ini",
+    "win.ini",
+    "/proc/self",
+    "c:\\windows",
+]
+CMD_WORDS = [
+    "; ls",
+    ";ls",
+    "| cat",
+    "|cat",
+    "`",
+    "$(",
+    "/bin/sh",
+    "/bin/bash",
+    "cmd.exe",
+    "wget ",
+    "curl ",
+    "nc -e",
+    "&& ",
+    "|| ",
+    "whoami",
+    "ping -c",
+]
+SCANNER_AGENTS = [
+    "sqlmap",
+    "nikto",
+    "nmap",
+    "hydra",
+    "dirbuster",
+    "gobuster",
+    "wfuzz",
+    "burp",
+    "zap",
+    "masscan",
+    "acunetix",
+]
 LOGIN_HINTS = ["login", "signin", "auth", "password", "admin"]
-STATIC_EXT = (".css", ".js", ".png", ".jpg", ".jpeg", ".gif", ".ico", ".svg",
-              ".woff", ".woff2", ".ttf", ".map")
+STATIC_EXT = (".css", ".js", ".png", ".jpg", ".jpeg", ".gif", ".ico", ".svg", ".woff", ".woff2", ".ttf", ".map")
 
 SPECIAL_CHARS = {
-    "quote1": "'", "quote2": '"', "lt": "<", "gt": ">", "semicolon": ";",
-    "paren_open": "(", "paren_close": ")", "pipe": "|", "amp": "&",
-    "backtick": "`", "brace_open": "{", "brace_close": "}", "backslash": "\\",
-    "dollar": "$", "percent": "%", "equals": "=", "hash": "#", "star": "*",
+    "quote1": "'",
+    "quote2": '"',
+    "lt": "<",
+    "gt": ">",
+    "semicolon": ";",
+    "paren_open": "(",
+    "paren_close": ")",
+    "pipe": "|",
+    "amp": "&",
+    "backtick": "`",
+    "brace_open": "{",
+    "brace_close": "}",
+    "backslash": "\\",
+    "dollar": "$",
+    "percent": "%",
+    "equals": "=",
+    "hash": "#",
+    "star": "*",
 }
 
 
@@ -60,7 +146,7 @@ def request_features(method, url, body="", user_agent=""):
     """Return a dict of numeric features for one HTTP request."""
     method = (method or "GET").upper()
     raw = url + " " + (body or "")
-    decoded = unquote(unquote(raw)).lower()          # decode twice: catches %2527 tricks
+    decoded = unquote(unquote(raw)).lower()  # decode twice: catches %2527 tricks
     parts = urlsplit(url)
     path, query = parts.path, parts.query
     params = parse_qsl(query + ("&" + body if body else ""), keep_blank_values=True)
@@ -121,23 +207,30 @@ def session_features(df, window="1min"):
     Used for brute force, attack stage, and the risk score.
     """
     import pandas as pd
+
     d = df.copy()
     d["window"] = d["time"].dt.floor(window)
     g = d.groupby(["ip", "window"])
-    out = pd.DataFrame({
-        "req_count": g.size(),
-        "distinct_urls": g["url"].nunique(),
-        "error_rate_4xx": g["status"].apply(lambda s: (s.between(400, 499)).mean()),
-        "error_rate_5xx": g["status"].apply(lambda s: (s >= 500).mean()),
-        "login_attempts": g["is_login_path"].sum(),
-        "login_401_403": g.apply(lambda x: ((x["is_login_path"] == 1) & x["status"].isin([401, 403])).sum()),
-        "login_success_after_fail": g.apply(
-            lambda x: int((x["is_login_path"] == 1).any() and (x["status"] == 200).any()
-                          and x["status"].isin([401, 403]).any())),
-        "avg_size": g["size"].mean(),
-        "max_size": g["size"].max(),
-        "suspicious_requests": g["kw_total"].apply(lambda s: (s > 0).sum()),
-    }).reset_index()
+    out = pd.DataFrame(
+        {
+            "req_count": g.size(),
+            "distinct_urls": g["url"].nunique(),
+            "error_rate_4xx": g["status"].apply(lambda s: (s.between(400, 499)).mean()),
+            "error_rate_5xx": g["status"].apply(lambda s: (s >= 500).mean()),
+            "login_attempts": g["is_login_path"].sum(),
+            "login_401_403": g.apply(lambda x: ((x["is_login_path"] == 1) & x["status"].isin([401, 403])).sum()),
+            "login_success_after_fail": g.apply(
+                lambda x: int(
+                    (x["is_login_path"] == 1).any()
+                    and (x["status"] == 200).any()
+                    and x["status"].isin([401, 403]).any()
+                )
+            ),
+            "avg_size": g["size"].mean(),
+            "max_size": g["size"].max(),
+            "suspicious_requests": g["kw_total"].apply(lambda s: (s > 0).sum()),
+        }
+    ).reset_index()
     return out
 
 
@@ -150,10 +243,21 @@ if __name__ == "__main__":
     ]
     for m, u in tests:
         f = request_features(m, u)
-        keep = {k: f[k] for k in ("url_len", "num_params", "chr_quote1", "chr_lt",
-                                  "sql_comment", "kw_sql", "kw_xss", "kw_traversal", "tautology")}
+        keep = {
+            k: f[k]
+            for k in (
+                "url_len",
+                "num_params",
+                "chr_quote1",
+                "chr_lt",
+                "sql_comment",
+                "kw_sql",
+                "kw_xss",
+                "kw_traversal",
+                "tautology",
+            )
+        }
         print(u, "->", keep)
-
 
 
 # =====================================================================
@@ -172,32 +276,94 @@ import json as _json
 from urllib.parse import unquote_plus as _unquote_plus
 
 _SQL_RE = [
-    r"\bunion\b[\s\S]{0,40}\bselect\b", r"\bselect\b[\s\S]{0,80}\bfrom\b",
-    r"\binsert\b\s+\binto\b", r"\bdrop\b\s+\btable\b", r"\bupdate\b\s+\w+\s+\bset\b",
-    r"\bdelete\b\s+\bfrom\b", r"['\"]\s*\b(or|and)\b", r"\b(or|and)\b\s+[\w'\"]+\s*=\s*[\w'\"]+",
-    r"\bsleep\s*\(", r"\bbenchmark\s*\(", r"\bwaitfor\b\s+\bdelay\b",
-    r"information_schema", r"\bload_file\b", r"xp_cmdshell", r"\bconcat\s*\(",
-    r"\bchar\s*\(", r"\border\s+by\s+\d", r";\s*(select|drop|insert|update|delete|shutdown)\b",
-    r"(--|#)\s*$", r"/\*.*?\*/",
+    r"\bunion\b[\s\S]{0,40}\bselect\b",
+    r"\bselect\b[\s\S]{0,80}\bfrom\b",
+    r"\binsert\b\s+\binto\b",
+    r"\bdrop\b\s+\btable\b",
+    r"\bupdate\b\s+\w+\s+\bset\b",
+    r"\bdelete\b\s+\bfrom\b",
+    r"['\"]\s*\b(or|and)\b",
+    r"\b(or|and)\b\s+[\w'\"]+\s*=\s*[\w'\"]+",
+    r"\bsleep\s*\(",
+    r"\bbenchmark\s*\(",
+    r"\bwaitfor\b\s+\bdelay\b",
+    r"information_schema",
+    r"\bload_file\b",
+    r"xp_cmdshell",
+    r"\bconcat\s*\(",
+    r"\bchar\s*\(",
+    r"\border\s+by\s+\d",
+    r";\s*(select|drop|insert|update|delete|shutdown)\b",
+    r"(--|#)\s*$",
+    r"/\*.*?\*/",
 ]
 _XSS_RE = [
-    r"<\s*script", r"<\s*/\s*script", r"javascript\s*:", r"\bon\w+\s*=",
+    r"<\s*script",
+    r"<\s*/\s*script",
+    r"javascript\s*:",
+    r"\bon\w+\s*=",
     r"<\s*(img|svg|iframe|body|object|embed|a|div|input|style|link|meta)\b",
-    r"\b(alert|prompt|confirm|eval)\s*\(", r"document\.(cookie|location|write)",
-    r"fromcharcode", r"<\s*!--#",                      # last one: SSI
+    r"\b(alert|prompt|confirm|eval)\s*\(",
+    r"document\.(cookie|location|write)",
+    r"fromcharcode",
+    r"<\s*!--#",  # last one: SSI
 ]
-_TRAV_RE = [r"\.\./", r"\.\.\\", r"/etc/(passwd|shadow|hosts)", r"boot\.ini",
-            r"win\.ini", r"/proc/self", r"c:\\windows"]
-_CMD_RE = [r"[;|&`\n]\s*(ls|cat|id|whoami|uname|wget|curl|nc|ping|rm|echo|ifconfig|ipconfig|"
-           r"netstat|nslookup|hostname|systeminfo|sleep\s+\d+)\b",
-           r"\$\(", r"`[^`]+`", r"/bin/(sh|bash)", r"cmd\.exe", r"\|\|", r"&&"]
+_TRAV_RE = [
+    r"\.\./",
+    r"\.\.\\",
+    r"/etc/(passwd|shadow|hosts)",
+    r"boot\.ini",
+    r"win\.ini",
+    r"/proc/self",
+    r"c:\\windows",
+]
+_CMD_RE = [
+    r"[;|&`\n]\s*(ls|cat|id|whoami|uname|wget|curl|nc|ping|rm|echo|ifconfig|ipconfig|"
+    r"netstat|nslookup|hostname|systeminfo|sleep\s+\d+)\b",
+    r"\$\(",
+    r"`[^`]+`",
+    r"/bin/(sh|bash)",
+    r"cmd\.exe",
+    r"\|\|",
+    r"&&",
+]
 _CRLF_RE = [r"[\r\n]", r"%0d|%0a"]
 # paths that scanners look for (backup copies, config, admin tools)
-_PROBE_EXT = (".bak", ".old", ".inc", ".orig", ".swp", ".save", ".tmp", ".java",
-              ".config", ".conf", ".ini", ".log", ".sql", ".tar", ".gz", ".zip", "~")
-_PROBE_PATHS = ["/.git", "/.env", "/.svn", "/.htaccess", "/.htpasswd", "/_vti_",
-                "/wp-admin", "/wp-login", "/phpmyadmin", "/cgi-bin", "/server-status",
-                "/web.config", "/admin.php", "/etc/"]
+_PROBE_EXT = (
+    ".bak",
+    ".old",
+    ".inc",
+    ".orig",
+    ".swp",
+    ".save",
+    ".tmp",
+    ".java",
+    ".config",
+    ".conf",
+    ".ini",
+    ".log",
+    ".sql",
+    ".tar",
+    ".gz",
+    ".zip",
+    "~",
+)
+_PROBE_PATHS = [
+    "/.git",
+    "/.env",
+    "/.svn",
+    "/.htaccess",
+    "/.htpasswd",
+    "/_vti_",
+    "/wp-admin",
+    "/wp-login",
+    "/phpmyadmin",
+    "/cgi-bin",
+    "/server-status",
+    "/web.config",
+    "/admin.php",
+    "/etc/",
+]
 # a web shell: /shell.php, /shell.jsp, ... or /shell at the site root, not a blog page about shells
 _SHELL_RE = re.compile(r"/shell\.(php\d?|aspx?|jspx?|cgi|pl|py|sh)\b|^/shell/?(\?|$)")
 _ALL_RE = {"sql": _SQL_RE, "xss": _XSS_RE, "trav": _TRAV_RE, "cmd": _CMD_RE}
@@ -207,37 +373,78 @@ _COMPILED = {k: [re.compile(p, re.I) for p in v] for k, v in _ALL_RE.items()}
 # decoded query + body, parameter NAMES included: NoSQL operators sit in the name
 # ("user[$ne]=1") and an XML document is one body, not name=value pairs. Every pattern is attack
 # syntax (a template tag, a DOCTYPE, an internal address), never a word a site uses for its own fields.
-_INTERNAL_HOST = (r"(localhost|127(\.\d+){0,3}|0\.0\.0\.0|0x[0-9a-f]{6,8}|\d{8,10}|0\d{1,3}\.|0(?=[:/]|$)|"
-                  r"\[[0-9a-f:.]*\]|169\.254\.\d+\.\d+|100\.100\.100\.200|metadata\.google\.internal|"
-                  r"10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+|"
-                  r"[\w.-]*\.(nip\.io|xip\.io|sslip\.io|localtest\.me))")
+_INTERNAL_HOST = (
+    r"(localhost|127(\.\d+){0,3}|0\.0\.0\.0|0x[0-9a-f]{6,8}|\d{8,10}|0\d{1,3}\.|0(?=[:/]|$)|"
+    r"\[[0-9a-f:.]*\]|169\.254\.\d+\.\d+|100\.100\.100\.200|metadata\.google\.internal|"
+    r"10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+|"
+    r"[\w.-]*\.(nip\.io|xip\.io|sslip\.io|localtest\.me))"
+)
 _CODE = r"[*+.(|'\"$\[]"
 _NEW_RE = {
-    "ssrf": [r"\b(gopher|dict|ldap|tftp|jar|netdoc|sftp)://", r"\bfile:/{2,}",
-             r"\b(https?|ftp)://([^/?#\s@]*@)?" + _INTERNAL_HOST + r"(?![\w.-])",
-             r"/latest/meta-data|/computemetadata/|/metadata/(v1|instance)"],
-    "xxe": [r"<!doctype\s+\w+\s*\[", r"<!entity", r"\bsystem\s+[\"'](file|https?|php|expect|ftp|jar|data|gopher):",
-            r"xi:include|xmlns:xi\s*=", r"&\w+;\s*</\w+>"],
+    "ssrf": [
+        r"\b(gopher|dict|ldap|tftp|jar|netdoc|sftp)://",
+        r"\bfile:/{2,}",
+        r"\b(https?|ftp)://([^/?#\s@]*@)?" + _INTERNAL_HOST + r"(?![\w.-])",
+        r"/latest/meta-data|/computemetadata/|/metadata/(v1|instance)",
+    ],
+    "xxe": [
+        r"<!doctype\s+\w+\s*\[",
+        r"<!entity",
+        r"\bsystem\s+[\"'](file|https?|php|expect|ftp|jar|data|gopher):",
+        r"xi:include|xmlns:xi\s*=",
+        r"&\w+;\s*</\w+>",
+    ],
     # a template tag counts only with code inside (an operator, a call, a dot, a quote):
     # "{{7*7}}" and "${T(java.lang.Runtime)}" do, "loved it {{really}}" and "use ${SAVE10}" do not
-    "ssti": [r"\{\{[^}]{0,200}?" + _CODE + r"[^}]{0,200}?\}\}", r"\{%.{0,200}?%\}", r"<%=?.{0,200}?%>",
-             r"[#*@$]\{[^}]{0,200}?" + _CODE + r"[^}]{0,200}?\}", r"\[\[[^\]]{0,200}?" + _CODE + r"[^\]]{0,200}?\]\]",
-             r"\{\{\s*[#/^>!~-]\s*\w", r"\{[#^?@]\w+[^{}]*\}.{0,200}?\{/\w+\}",   # Handlebars / Dust blocks
-             r"@\([^)]{0,100}?[*+/-][^)]{0,100}?\)",                               # Razor: @(1+2)
-             r"__(class|mro|subclasses|globals|builtins|init|import)__",
-             r"\b(lipsum|cycler|joiner|namespace|config|self|request)\s*(\.|\[|\|)\s*\w"],
-    "nosql": [r"\[\s*\$(ne|eq|gt|gte|lt|lte|in|nin|regex|where|exists|or|and|nor|not|expr|elemmatch)\s*\]",
-              r"[\"']?\$(ne|eq|gt|gte|lt|lte|in|nin|regex|where|exists|or|and|nor|not|expr|elemmatch)[\"']?\s*:",
-              r"\bthis\.\w+\s*(\.match|==|!=|\.length)", r"\bdb\.\w+\.(find|insert|update|remove)\s*\(",
-              r"['\"]\s*;\s*(return\b|sleep\s*\(|while\s*\(|it\s*=)", r";\s*return\s+(true|false|1|0)\b", r"['\"]?\s*\|\|\s*['\"]?\w+['\"]?\s*==\s*['\"]?\w"],
-    "log4j": [r"\$\{\s*jndi\s*:", r"\$\{[^}]{0,60}\$\{", r"\$\{\s*(lower|upper|env|sys|java|date|ctx|main|"
-              r"base64|::-|:-)[^}]*\}", r"\b(jndi|ldaps?|rmi|dns|iiop|corba|nds|nis)\s*:\s*/\s*/"],
-    "ldap": [r"\*\)\s*\(", r"\)\s*\(\s*[|&!]", r"\(\s*[|&!]\s*\(", r"\(\s*\w+\s*=\s*\*?\s*\)",
-             r"\*\s*\)\s*\)", r"\w\*\)"],
-    "xpath": [r"\bcount\s*\(\s*/", r"\bstring-length\s*\(", r"\bsubstring\s*\(\s*/",
-              r"\bname\s*\(\s*\)\s*=", r"/(child|descendant|parent|ancestor|following|preceding)::",
-              r"\btext\s*\(\s*\)", r"['\"]\s*\]\s*\|\s*//", r"\b(starts-with|contains)\s*\(\s*\.\./",
-              r"\bdoc\s*\(\s*['\"]", r"//\w+\s*\[", r"/\*\s*\)?\s*=|\(/\*\)|//\*"],
+    "ssti": [
+        r"\{\{[^}]{0,200}?" + _CODE + r"[^}]{0,200}?\}\}",
+        r"\{%.{0,200}?%\}",
+        r"<%=?.{0,200}?%>",
+        r"[#*@$]\{[^}]{0,200}?" + _CODE + r"[^}]{0,200}?\}",
+        r"\[\[[^\]]{0,200}?" + _CODE + r"[^\]]{0,200}?\]\]",
+        r"\{\{\s*[#/^>!~-]\s*\w",
+        r"\{[#^?@]\w+[^{}]*\}.{0,200}?\{/\w+\}",  # Handlebars / Dust blocks
+        r"@\([^)]{0,100}?[*+/-][^)]{0,100}?\)",  # Razor: @(1+2)
+        r"__(class|mro|subclasses|globals|builtins|init|import)__",
+        r"\b(lipsum|cycler|joiner|namespace|config|self|request)\s*(\.|\[|\|)\s*\w",
+    ],
+    "nosql": [
+        r"\[\s*\$(ne|eq|gt|gte|lt|lte|in|nin|regex|where|exists|or|and|nor|not|expr|elemmatch)\s*\]",
+        r"[\"']?\$(ne|eq|gt|gte|lt|lte|in|nin|regex|where|exists|or|and|nor|not|expr|elemmatch)[\"']?\s*:",
+        r"\bthis\.\w+\s*(\.match|==|!=|\.length)",
+        r"\bdb\.\w+\.(find|insert|update|remove)\s*\(",
+        r"['\"]\s*;\s*(return\b|sleep\s*\(|while\s*\(|it\s*=)",
+        r";\s*return\s+(true|false|1|0)\b",
+        r"['\"]?\s*\|\|\s*['\"]?\w+['\"]?\s*==\s*['\"]?\w",
+    ],
+    "log4j": [
+        r"\$\{\s*jndi\s*:",
+        r"\$\{[^}]{0,60}\$\{",
+        r"\$\{\s*(lower|upper|env|sys|java|date|ctx|main|"
+        r"base64|::-|:-)[^}]*\}",
+        r"\b(jndi|ldaps?|rmi|dns|iiop|corba|nds|nis)\s*:\s*/\s*/",
+    ],
+    "ldap": [
+        r"\*\)\s*\(",
+        r"\)\s*\(\s*[|&!]",
+        r"\(\s*[|&!]\s*\(",
+        r"\(\s*\w+\s*=\s*\*?\s*\)",
+        r"\*\s*\)\s*\)",
+        r"\w\*\)",
+    ],
+    "xpath": [
+        r"\bcount\s*\(\s*/",
+        r"\bstring-length\s*\(",
+        r"\bsubstring\s*\(\s*/",
+        r"\bname\s*\(\s*\)\s*=",
+        r"/(child|descendant|parent|ancestor|following|preceding)::",
+        r"\btext\s*\(\s*\)",
+        r"['\"]\s*\]\s*\|\s*//",
+        r"\b(starts-with|contains)\s*\(\s*\.\./",
+        r"\bdoc\s*\(\s*['\"]",
+        r"//\w+\s*\[",
+        r"/\*\s*\)?\s*=|\(/\*\)|//\*",
+    ],
 }
 _NEW_COMPILED = {k: [re.compile(p, re.I | re.S) for p in v] for k, v in _NEW_RE.items()}
 
@@ -277,10 +484,12 @@ def user_values(url, body=""):
         vals = [query]
     # A query part with no "=" ("/page?<script>...", "/a.php?x&id=1") has no name: the
     # whole part is what the user typed, so it is a value too (parse_qsl reads it as a name).
-    vals += [unquote(part.replace("+", " "), encoding="latin-1") for part in query.split("&") if part and "=" not in part]
+    vals += [
+        unquote(part.replace("+", " "), encoding="latin-1") for part in query.split("&") if part and "=" not in part
+    ]
     b = body.strip()
     gql = graphql.values(b) if b else None
-    if gql is not None:                 # GraphQL: the argument values, not the query's syntax
+    if gql is not None:  # GraphQL: the argument values, not the query's syntax
         vals += gql
     elif b:
         try:
@@ -298,17 +507,25 @@ def user_values(url, body=""):
 
 
 # A quote next to SQL syntax ("' or 1=1", "')--", "admin'#"), not one in prose ("O'Brien").
-_CTX_QUOTE = [re.compile(p) for p in (
-    r"['\"]\s*(\)|;|--|#|/\*|=|\+|\|\||\b(or|and|xor|union|select|order|group|having|like)\b)",
-    r"(=|\(|,)\s*['\"]",
-)]
-_CTX_BRACE = [re.compile(p) for p in (
-    r"(\{\{|\{%|[$#@*]\{)[^{}]{0,200}?[*+.(|'\"$\[:]",
-    r"\{\s*['\"]?\$?\w+['\"]?\s*:",
-)]
+_CTX_QUOTE = [
+    re.compile(p)
+    for p in (
+        r"['\"]\s*(\)|;|--|#|/\*|=|\+|\|\||\b(or|and|xor|union|select|order|group|having|like)\b)",
+        r"(=|\(|,)\s*['\"]",
+    )
+]
+_CTX_BRACE = [
+    re.compile(p)
+    for p in (
+        r"(\{\{|\{%|[$#@*]\{)[^{}]{0,200}?[*+.(|'\"$\[:]",
+        r"\{\s*['\"]?\$?\w+['\"]?\s*:",
+    )
+]
 _PROSE_PUNCT = ".,@_-:/'!?;()%&$#=+\"*"
-_TAUTOLOGY = re.compile(r"(?:\b(?:or|and|xor|where|having)\b|['\")]|\|\||&&)\s*"
-                        r"\(*\s*(?:(\d+)\s*=\s*\1\b|'([^']*)'\s*=\s*'\2)")
+_TAUTOLOGY = re.compile(
+    r"(?:\b(?:or|and|xor|where|having)\b|['\")]|\|\||&&)\s*"
+    r"\(*\s*(?:(\d+)\s*=\s*\1\b|'([^']*)'\s*=\s*'\2)"
+)
 
 
 def raw_input_text(url, body=""):
@@ -351,7 +568,7 @@ def value_features(method, url, body="", user_agent=""):
     return dict(_value_features(str(method or ""), str(url or ""), str(body or ""), str(user_agent or "")))
 
 
-@functools.lru_cache(maxsize=16384)   # about 40 MB; a bigger log only loses the speed-up
+@functools.lru_cache(maxsize=16384)  # about 40 MB; a bigger log only loses the speed-up
 def _value_features(method, url, body, user_agent):
     url = str(url or "")
     path = _dec(url.split("?", 1)[0])
@@ -381,8 +598,9 @@ def _value_features(method, url, body, user_agent):
     f["v_ctx_brace"] = sum(len(p.findall(low)) for p in _CTX_BRACE)
     f["v_sql_comment"] = text.count("--") + text.count("/*")
     f["v_max_special_ratio"] = max(
-        (sum(not (c.isalnum() or c.isspace() or c in _PROSE_PUNCT) for c in v) / max(len(v), 1)
-         for v in vals), default=0.0)
+        (sum(not (c.isalnum() or c.isspace() or c in _PROSE_PUNCT) for c in v) / max(len(v), 1) for v in vals),
+        default=0.0,
+    )
     for fam, pats in _COMPILED.items():
         f["v_kw_" + fam] = sum(len(p.findall(low)) for p in pats)
     # "1=1" counts only right after SQL syntax ("' OR 1=1", "where 1=1"), not in prose ("1=1 deal")
@@ -400,8 +618,15 @@ def _value_features(method, url, body, user_agent):
     f["null_byte"] = int("%00" in raw or "\x00" in raw)
     for fam, n in new_family_counts(url, body).items():
         f["v_kw_" + fam] = n
-    f["v_kw_total"] = (f["v_kw_sql"] + f["v_kw_xss"] + f["v_kw_trav"] + f["v_kw_cmd"]
-                       + f["p_kw_trav"] + f["p_kw_xss"] + f["p_probe_path"]
-                       + sum(f["v_kw_" + fam] for fam in _NEW_RE))
+    f["v_kw_total"] = (
+        f["v_kw_sql"]
+        + f["v_kw_xss"]
+        + f["v_kw_trav"]
+        + f["v_kw_cmd"]
+        + f["p_kw_trav"]
+        + f["p_kw_xss"]
+        + f["p_probe_path"]
+        + sum(f["v_kw_" + fam] for fam in _NEW_RE)
+    )
     f["scanner_agent"] = int(any(a in (user_agent or "").lower() for a in SCANNER_AGENTS))
     return f

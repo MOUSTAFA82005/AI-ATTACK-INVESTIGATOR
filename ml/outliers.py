@@ -16,11 +16,12 @@ Dev runs (notebook 13): with the top 1% marked, 0 normal requests were marked, a
 marked request was one the detector had already flagged. Whether it finds anything the
 detector misses is measured once, on run6 and the real-tool logs.
 """
+
 import numpy as np
 from sklearn.ensemble import IsolationForest
 
-UNUSUAL_SHARE = 0.01     # mark at most this share of a log
-MIN_REQUESTS = 200       # smaller logs have too little "usual" traffic to compare with
+UNUSUAL_SHARE = 0.01  # mark at most this share of a log
+MIN_REQUESTS = 200  # smaller logs have too little "usual" traffic to compare with
 
 
 def unusual_requests(X, share=UNUSUAL_SHARE, min_requests=MIN_REQUESTS):

@@ -49,6 +49,7 @@ v11 (results/final_v11/PREREGISTRATION.md): `--v11 train` = v10 data + Biblio-US
 
     python -m ml.train_detector --v11 train --out models/detector_v11_try1.joblib
 """
+
 import argparse
 import os
 import time
@@ -63,13 +64,16 @@ from ml.detector import MODEL_PATH, ROOT, build_pipeline, detector_columns, has_
 
 HTTPPARAMS = ROOT / "data" / "raw" / "httpparams_train.csv"
 ZANBIL = ROOT / "data" / "raw" / "zanbil_access.log"
-ZANBIL_LINES = 200_000          # dev part of the real log; later lines stay unseen for tests
+ZANBIL_LINES = 200_000  # dev part of the real log; later lines stay unseen for tests
 ZANBIL_SAMPLE = 60_000
 # Lab runs of the 7 sites: their payload attacks and their normal users' requests. Brute
 # force, enumeration and scans are left out: no single one of those requests carries a
 # payload; they are the behaviour model's job.
-LAB_RUNS = {"juiceshop": ["st21", "st22"], "dvwa": ["st21", "st22"],
-            **{s: ["st31", "st32"] for s in ["bwapp", "mutillidae", "dvna", "vampi", "dvga"]}}
+LAB_RUNS = {
+    "juiceshop": ["st21", "st22"],
+    "dvwa": ["st21", "st22"],
+    **{s: ["st31", "st32"] for s in ["bwapp", "mutillidae", "dvna", "vampi", "dvga"]},
+}
 BEHAVIOUR_TYPES = {"bruteforce", "enum", "scan"}
 
 
@@ -84,6 +88,7 @@ def load_lab(skip_sites=()):
     """Payload attacks and normal requests of the lab runs that exist."""
     from eval.match_labels import match
     from ml.train_stage import run_paths
+
     parts = []
     for site, tags in LAB_RUNS.items():
         if site in skip_sites:
@@ -106,6 +111,7 @@ def load_real_normals():
     """Real traffic from a real shop (zanbil.ir), first ZANBIL_LINES lines, one request per
     distinct address: what ordinary visitors send, from a site the lab never was."""
     from backend.app.log_parser import decode, parse_log
+
     if not ZANBIL.exists():
         print(f"{ZANBIL} not found: no real normal traffic")
         return pd.DataFrame(), pd.Series(dtype=int)
@@ -118,9 +124,17 @@ def load_real_normals():
 
 
 V9_DIR = ROOT / "data" / "processed" / "v9"
-SRBH_DEV_DAYS = ["2020-07-17", "2020-07-18", "2020-07-19", "2020-07-20",
-                 "2020-07-21", "2020-07-22", "2020-07-23", "2020-07-24"]
-SRBH_MAX_ATTACKS, SRBH_MAX_NORMAL = 40_000, 60_000   # the laptop has little RAM
+SRBH_DEV_DAYS = [
+    "2020-07-17",
+    "2020-07-18",
+    "2020-07-19",
+    "2020-07-20",
+    "2020-07-21",
+    "2020-07-22",
+    "2020-07-23",
+    "2020-07-24",
+]
+SRBH_MAX_ATTACKS, SRBH_MAX_NORMAL = 40_000, 60_000  # the laptop has little RAM
 
 
 def load_srbh(days):
@@ -141,10 +155,14 @@ def load_srbh(days):
         Xa = Xa.sample(SRBH_MAX_ATTACKS, random_state=0).reset_index(drop=True)
     nor = nor.sample(min(len(nor), SRBH_MAX_NORMAL), random_state=0)
     Xn = to_frame(nor["method"], nor["path"], nor["body"])
-    print(f"adding SR-BH days {days[0]}..{days[-1]}: {len(Xa)} attacks with a payload "
-          f"(of {len(att)} distinct sampled), {len(Xn)} normal")
-    return (pd.concat([Xa, Xn], ignore_index=True),
-            pd.concat([pd.Series(1, index=range(len(Xa))), pd.Series(0, index=range(len(Xn)))], ignore_index=True))
+    print(
+        f"adding SR-BH days {days[0]}..{days[-1]}: {len(Xa)} attacks with a payload "
+        f"(of {len(att)} distinct sampled), {len(Xn)} normal"
+    )
+    return (
+        pd.concat([Xa, Xn], ignore_index=True),
+        pd.concat([pd.Series(1, index=range(len(Xa))), pd.Series(0, index=range(len(Xn)))], ignore_index=True),
+    )
 
 
 def load_glastopf(until):
@@ -160,15 +178,18 @@ def load_glastopf(until):
     return X, pd.Series(1, index=range(len(X)))
 
 
-MODSECWP = V9_DIR / "sealed" / "modsecwp.csv"      # used by the v9 sealed test; DEV data for v10
+MODSECWP = V9_DIR / "sealed" / "modsecwp.csv"  # used by the v9 sealed test; DEV data for v10
 MODSECWP_ATTACK_FAMILIES = {"rce": 2_500, "xss": 1_500, "fileinclusion": 1_500, "sqli": 1_500}
 
 
 def modsecwp_half(method, path, body):
     """0 or 1 for each distinct request (a fixed hash): half 0 trains, half 1 is the v10 dev check."""
     import zlib
-    return pd.Series([zlib.crc32(f"{m}\t{p}\t{b}".encode("utf-8", "replace")) % 2
-                      for m, p, b in zip(method, path, body)], index=method.index)
+
+    return pd.Series(
+        [zlib.crc32(f"{m}\t{p}\t{b}".encode("utf-8", "replace")) % 2 for m, p, b in zip(method, path, body)],
+        index=method.index,
+    )
 
 
 def load_modsecwp(half=0):
@@ -197,7 +218,7 @@ def load_modsecwp(half=0):
 
 
 V11_DIR = ROOT / "data" / "processed" / "v11"
-BIBLIO_FAMILY_CAP = 20      # at most this many attacks per family (one burst of 16k mojibake URIs must not dominate)
+BIBLIO_FAMILY_CAP = 20  # at most this many attacks per family (one burst of 16k mojibake URIs must not dominate)
 
 
 def load_biblio(splits):
@@ -205,6 +226,7 @@ def load_biblio(splits):
     Attacks = LVL1, at most BIBLIO_FAMILY_CAP per family; normals = unique paths of the clean sample plus the rows
     the signature tools flagged but the authors judged normal. No body in this dataset."""
     from eval.v11_dev_eval import family
+
     parts = []
     for name, label in [("attack", 1), ("clean", 0), ("fp", 0)]:
         path = V11_DIR / f"biblio_dev_{name}.csv"
@@ -226,7 +248,9 @@ def main(argv=None):
     ap.add_argument("--v9", action="store_true", help="also train on SR-BH and Glastopf DEV data")
     ap.add_argument("--srbh-days", default=",".join(SRBH_DEV_DAYS))
     ap.add_argument("--glastopf-until", default="2015-04-01")
-    ap.add_argument("--v10", action="store_true", help="v9 data + ModSec-WP half 0 (results/final_v10/PREREGISTRATION.md)")
+    ap.add_argument(
+        "--v10", action="store_true", help="v9 data + ModSec-WP half 0 (results/final_v10/PREREGISTRATION.md)"
+    )
     ap.add_argument("--v11", default="", help="v10 data + Biblio-US17 DEV splits, e.g. train or train,holdout")
     ap.add_argument("--out", default=str(MODEL_PATH))
     args = ap.parse_args(argv)

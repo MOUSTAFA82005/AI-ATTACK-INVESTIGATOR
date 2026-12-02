@@ -19,6 +19,7 @@ with (the stage model learns from what they say), --out where to save:
 Runs are data/raw/<site>_generated_<tag>.log + data/labels/requests[_<site>]_<tag>.csv
 for the five lab sites (Juice Shop's label files have no site prefix); missing runs are skipped.
 """
+
 import argparse
 import os
 
@@ -58,8 +59,9 @@ def labelled_rows(tags):
 
 
 def new_model():
-    return XGBClassifier(n_estimators=300, max_depth=4, learning_rate=0.1, subsample=0.8,
-                         colsample_bytree=0.8, n_jobs=2, random_state=0)
+    return XGBClassifier(
+        n_estimators=300, max_depth=4, learning_rate=0.1, subsample=0.8, colsample_bytree=0.8, n_jobs=2, random_state=0
+    )
 
 
 def fit(X, y):
@@ -75,6 +77,7 @@ AIT_MAX_PER_STAGE = 3000
 def ait_rows(hosts):
     import eval.final_test as ft
     from eval.v9_ait_eval import load
+
     X, y = [], []
     for host in hosts:
         if not os.path.exists(f"data/processed/v9/ait_{host}.csv"):
@@ -83,8 +86,9 @@ def ait_rows(hosts):
         req, _ = ft._pipeline(load(host))
         rows = attack_rows(req) & (req["true_stage"] != "")
         F, t = stage_features(req)[rows], req.loc[rows, "true_stage"]
-        keep = pd.concat([t[t == s].sample(min(int((t == s).sum()), AIT_MAX_PER_STAGE), random_state=0)
-                          for s in t.unique()]).index
+        keep = pd.concat(
+            [t[t == s].sample(min(int((t == s).sum()), AIT_MAX_PER_STAGE), random_state=0) for s in t.unique()]
+        ).index
         X.append(F.loc[keep]), y.append(t.loc[keep])
         print("AIT", host, y[-1].value_counts().to_dict())
     return X, y
@@ -100,6 +104,7 @@ if __name__ == "__main__":
     ap.add_argument("--out", default=STAGE_MODEL_PATH)
     args = ap.parse_args()
     import eval.final_test as ft
+
     if args.model:
         ft.MODEL_PATH = args.model
     if args.context:

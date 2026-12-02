@@ -14,6 +14,7 @@ parameter), so the model learns the payload, not the request around it. For trai
 families with few public payloads (LDAP has 8) get more copies, up to MIN_ROWS
 requests per family, so the model does not ignore them.
 """
+
 import base64
 import math
 import random
@@ -25,7 +26,7 @@ from ml.detector import ROOT, to_frame
 
 NEW_FAMILIES_CSV = ROOT / "data" / "raw" / "new_families.csv"
 COPIES = 4
-MIN_ROWS = 200      # training rows per family at least (more copies of the same payloads)
+MIN_ROWS = 200  # training rows per family at least (more copies of the same payloads)
 MAX_COPIES = 25
 
 
@@ -55,7 +56,7 @@ def to_requests(payloads, families, normals, copies=COPIES, seed=0):
         for c in range(per_family.get(family, copies if isinstance(copies, int) else COPIES)):
             method, path, body = rng.choice(rows)
             if family == "xxe" and c % 2 == 0 or family == "nosql" and is_doc and c % 2 == 0:
-                out.append(("POST", path.split("?")[0], payload, family))       # the document is the body
+                out.append(("POST", path.split("?")[0], payload, family))  # the document is the body
             elif is_params:
                 out.append(("GET", path.split("?")[0] + "?" + payload.replace(" ", "%20"), "", family))
             else:
@@ -78,8 +79,11 @@ def load(split, normals=None, copies=None, seed=0):
     df = df[df["split"] == split]
     if copies is None:
         n = df["family"].value_counts()
-        copies = {f: min(MAX_COPIES, max(COPIES, math.ceil(MIN_ROWS / k))) for f, k in n.items()} \
-            if split == "train" else COPIES
+        copies = (
+            {f: min(MAX_COPIES, max(COPIES, math.ceil(MIN_ROWS / k))) for f, k in n.items()}
+            if split == "train"
+            else COPIES
+        )
     if normals is None:
         csic = pd.read_csv(ROOT / "data" / "processed" / "csic_clean.csv", keep_default_na=False)
         normals = csic[csic["label"] == 0]

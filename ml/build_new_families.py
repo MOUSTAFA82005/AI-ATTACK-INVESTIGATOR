@@ -28,6 +28,7 @@ holds Log4Shell strings, and pandas then fails with "Invalid argument".
   fixed seed. Held-out payloads are different strings, never seen in training, so their
   recall says how well a family is learned, not how well rows are remembered.
 """
+
 import base64
 import csv
 import random
@@ -44,41 +45,68 @@ HELDOUT_SHARE = 0.3
 SEED = 42
 
 PAT = "PayloadsAllTheThings"
-LISTS = {   # family: [(source, file)], whole files
-    "xpath": [("fuzzdb", "attack/xpath/xpath-injection.txt")],     # first: the LDAP lists repeat some of these
-    "nosql": [(PAT, "NoSQL Injection/Intruder/NoSQL.txt"), (PAT, "NoSQL Injection/Intruder/MongoDB.txt"),
-              ("SecLists", "Fuzzing/Databases/SQLi/NoSQL.txt")],
-    "ldap": [(PAT, "LDAP Injection/Intruder/LDAP_FUZZ.txt"), (PAT, "LDAP Injection/Intruder/LDAP_FUZZ_SMALL.txt"),
-             ("SecLists", "Fuzzing/LDAP.Fuzzing.txt"), ("fuzzdb", "attack/ldap/ldap-injection.txt")],
-    "ssti": [(PAT, "Server Side Template Injection/Intruder/ssti.fuzz"),
-             ("SecLists", "Fuzzing/template-engines-expression.txt"),
-             ("SecLists", "Fuzzing/template-engines-identification.txt")],
-    "xxe": [(PAT, "XXE Injection/Intruders/XXE_Fuzzing.txt"), (PAT, "XXE Injection/Intruders/xml-attacks.txt"),
-            ("SecLists", "Fuzzing/XXE-Fuzzing.txt"), ("fuzzdb", "attack/xml/xml-attacks.txt")],
+LISTS = {  # family: [(source, file)], whole files
+    "xpath": [("fuzzdb", "attack/xpath/xpath-injection.txt")],  # first: the LDAP lists repeat some of these
+    "nosql": [
+        (PAT, "NoSQL Injection/Intruder/NoSQL.txt"),
+        (PAT, "NoSQL Injection/Intruder/MongoDB.txt"),
+        ("SecLists", "Fuzzing/Databases/SQLi/NoSQL.txt"),
+    ],
+    "ldap": [
+        (PAT, "LDAP Injection/Intruder/LDAP_FUZZ.txt"),
+        (PAT, "LDAP Injection/Intruder/LDAP_FUZZ_SMALL.txt"),
+        ("SecLists", "Fuzzing/LDAP.Fuzzing.txt"),
+        ("fuzzdb", "attack/ldap/ldap-injection.txt"),
+    ],
+    "ssti": [
+        (PAT, "Server Side Template Injection/Intruder/ssti.fuzz"),
+        ("SecLists", "Fuzzing/template-engines-expression.txt"),
+        ("SecLists", "Fuzzing/template-engines-identification.txt"),
+    ],
+    "xxe": [
+        (PAT, "XXE Injection/Intruders/XXE_Fuzzing.txt"),
+        (PAT, "XXE Injection/Intruders/xml-attacks.txt"),
+        ("SecLists", "Fuzzing/XXE-Fuzzing.txt"),
+        ("fuzzdb", "attack/xml/xml-attacks.txt"),
+    ],
 }
-PAGES = {   # family: (pages whose code blocks are read, which lines to keep)
-    "ssrf": (["Server Side Request Forgery/README.md", "Server Side Request Forgery/SSRF-Cloud-Instances.md",
-              "Server Side Request Forgery/SSRF-Advanced-Exploitation.md"],
-             re.compile(r"^\s*(https?|gopher|dict|file|ftp|sftp|tftp|ldap|jar|netdoc|php)://\S+$", re.I)),
+PAGES = {  # family: (pages whose code blocks are read, which lines to keep)
+    "ssrf": (
+        [
+            "Server Side Request Forgery/README.md",
+            "Server Side Request Forgery/SSRF-Cloud-Instances.md",
+            "Server Side Request Forgery/SSRF-Advanced-Exploitation.md",
+        ],
+        re.compile(r"^\s*(https?|gopher|dict|file|ftp|sftp|tftp|ldap|jar|netdoc|php)://\S+$", re.I),
+    ),
     "log4shell": (["CVE Exploits/Log4Shell.md"], re.compile(r"^\s*\$\{.+\}\s*$")),
-    "ldap": (["LDAP Injection/README.md"], re.compile(r"^\s*user\s*=\s*(?P<p>.+)$")),   # the injected user name
+    "ldap": (["LDAP Injection/README.md"], re.compile(r"^\s*user\s*=\s*(?P<p>.+)$")),  # the injected user name
     "xpath": (["XPATH Injection/README.md"], re.compile(r"['\")\]/@*]")),
-    "ssti": ([f"Server Side Template Injection/{n}.md" for n in
-              ("README", "Python", "Java", "PHP", "Ruby", "JavaScript", "ASP", "Elixir")],
-             re.compile(r"\{\{.*\}\}|\$\{.*\}|<%.*%>|#\{.*\}|\{%.*%\}|\*\{.*\}|\[\[.*\]\]")),
-    "nosql": (["NoSQL Injection/README.md"],
-              re.compile(r"\$(ne|eq|gt|gte|lt|lte|in|nin|regex|where|exists|or|and|nor|not|expr)\b")),
+    "ssti": (
+        [
+            f"Server Side Template Injection/{n}.md"
+            for n in ("README", "Python", "Java", "PHP", "Ruby", "JavaScript", "ASP", "Elixir")
+        ],
+        re.compile(r"\{\{.*\}\}|\$\{.*\}|<%.*%>|#\{.*\}|\{%.*%\}|\*\{.*\}|\[\[.*\]\]"),
+    ),
+    "nosql": (
+        ["NoSQL Injection/README.md"],
+        re.compile(r"\$(ne|eq|gt|gte|lt|lte|in|nin|regex|where|exists|or|and|nor|not|expr)\b"),
+    ),
 }
-_CODE_LINE = re.compile(r"^\s*(import|from|def|class|return|print|#|//|\$ |curl |python|pip |git |"
-                        r"sudo |docker |cd |echo |http\.|\w+\s*=\s*['\"(])", re.I)
-_LOG4J_WORDS = re.compile(r"\$\{[^`\s]*\}")                     # every ${...} in the bypass-list README
+_CODE_LINE = re.compile(
+    r"^\s*(import|from|def|class|return|print|#|//|\$ |curl |python|pip |git |"
+    r"sudo |docker |cd |echo |http\.|\w+\s*=\s*['\"(])",
+    re.I,
+)
+_LOG4J_WORDS = re.compile(r"\$\{[^`\s]*\}")  # every ${...} in the bypass-list README
 _XXE = re.compile(r"<!doctype|<!entity|xi:include|xinclude", re.I)
 _NO_SYNTAX = re.compile(r"^[\w\s.*/+\-%]*$")
 
 
 def _clean(line):
     s = line.strip()
-    if len(s) > 1 and s[0] == s[-1] == '"' and '""' in s:      # a CSV-quoted line (fuzzdb xml list)
+    if len(s) > 1 and s[0] == s[-1] == '"' and '""' in s:  # a CSV-quoted line (fuzzdb xml list)
         s = s[1:-1].replace('""', '"')
     return s
 
@@ -122,7 +150,7 @@ def collect(base):
                     add(m.group("p") if "p" in m.groupdict() else line, family, f"{PAT}/{name}")
     readme = base / "CVE-2021-44228-PoC-log4j-bypass-words" / "README.md"
     for p in _LOG4J_WORDS.findall(readme.read_text(encoding="utf-8", errors="ignore")):
-        if "<text>" in p:                                   # a placeholder in the docs, not a payload
+        if "<text>" in p:  # a placeholder in the docs, not a payload
             continue
         add(p, "log4shell", "log4j-bypass-words/README.md")
     return rows
@@ -143,8 +171,12 @@ def main(base):
         w = csv.DictWriter(f, fieldnames=["payload_b64", "family", "source", "split"])
         w.writeheader()
         for r in rows:
-            w.writerow({"payload_b64": base64.b64encode(r["payload"].encode()).decode(),
-                        **{k: r[k] for k in ("family", "source", "split")}})
+            w.writerow(
+                {
+                    "payload_b64": base64.b64encode(r["payload"].encode()).decode(),
+                    **{k: r[k] for k in ("family", "source", "split")},
+                }
+            )
     for family in FAMILIES:
         fam = [r for r in rows if r["family"] == family]
         print(f"{family:10s} {len(fam):4d} payloads ({sum(r['split'] == 'heldout' for r in fam)} held out)")
