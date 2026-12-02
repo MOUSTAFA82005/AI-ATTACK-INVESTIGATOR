@@ -126,7 +126,6 @@ def add_stages(req, sessions, model="default"):
 # answers, what the other models said (payload, behaviour, type), and where the
 # request sits in its session. python -m ml.train_stage
 BEHAVIOURS = ["bruteforce", "enumeration", "scan"]
-STAGE_FEATURES = None   # filled by stage_features (fixed order below)
 
 
 def stage_features(req):

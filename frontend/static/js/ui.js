@@ -66,13 +66,6 @@ function fmtTime(iso) {
   const d = new Date(iso);
   return isNaN(d) ? String(iso) : d.toISOString().replace("T", " ").slice(0, 19);
 }
-function fmtSpan(a, b) {
-  if (!a) return "–";
-  const s = fmtTime(a);
-  if (!b || b === a) return s;
-  const e = fmtTime(b);
-  return s.slice(0, 10) === e.slice(0, 10) ? `${s} to ${e.slice(11)}` : `${s} to ${e}`;
-}
 
 /** Turn a code <input> into six boxes, one digit each. The original input stays the form's value
  *  (hidden), so the rest of the code reads it as before. Paste and phone autofill fill all boxes,
