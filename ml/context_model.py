@@ -17,6 +17,7 @@ is scaled by the log's number of visitors, an "answer" is status + rough size, s
 Training data (ml/train_context.py): labelled lab runs of two sites, real traffic of a
 real shop as normal, and real tools (nikto, ffuf, hydra) laid over normal visitors.
 """
+
 import re
 
 import joblib
@@ -36,20 +37,31 @@ PASSWORD = re.compile(r"pass|pwd", re.I)
 UNIQUE_ANSWER_STATUSES = [301, 304]
 # For a login attempt, how many other pages share its answer says nothing about it.
 APL_LOGIN_ZERO = True
-SHARED_BY = 3          # a request sent by this many visitors or more is navigation, not input
-NO_SIZE_SHARE = 0.9    # v10: this share of 2xx answers with no size = the log does not record sizes
+SHARED_BY = 3  # a request sent by this many visitors or more is navigation, not input
+NO_SIZE_SHARE = 0.9  # v10: this share of 2xx answers with no size = the log does not record sizes
 MIN_SIZED_ANSWERS = 50
 FEATURES = [
     # the request itself
-    "password_field", "payload_score", "page_popularity", "answer_pages_log",
+    "password_field",
+    "payload_score",
+    "page_popularity",
+    "answer_pages_log",
     # the request inside its session
-    "same_page_in_session", "ids_this_resource", "attempts_this_form", "form_same_answer",
+    "same_page_in_session",
+    "ids_this_resource",
+    "attempts_this_form",
+    "form_same_answer",
     "form_values",
     # the request against the other visitors of the same page or form (v9)
-    "ids_vs_typical", "values_vs_typical",
+    "ids_vs_typical",
+    "values_vs_typical",
     # the session
-    "s_requests", "s_pages", "s_max_ids",
-    "s_unpopular_share", "s_mean_popularity", "s_top_answer_share",
+    "s_requests",
+    "s_pages",
+    "s_max_ids",
+    "s_unpopular_share",
+    "s_mean_popularity",
+    "s_top_answer_share",
 ]
 # Left out on purpose (computed below, not given to the model):
 # - size_vs_page: how one site sizes its pages. With five lab sites, leaving one site out
@@ -61,7 +73,7 @@ FEATURES = [
 # = not an attack", which is the generator talking, not the attack.
 
 
-_NAMED_ID = re.compile(r"/([A-Za-z][A-Za-z_-]{1,30}?)(\d+)$")     # last segment only: not /v1/
+_NAMED_ID = re.compile(r"/([A-Za-z][A-Za-z_-]{1,30}?)(\d+)$")  # last segment only: not /v1/
 
 
 def _object_id(path, body=""):
@@ -77,7 +89,7 @@ def _object_id(path, body=""):
     p = str(path or "").split("?")[0]
     m = _NAMED_ID.search(p)
     if m and not _STATIC.search(p):
-        return p[:m.start()] + "/" + m.group(1) + "{id}" + p[m.end():], m.group(2)
+        return p[: m.start()] + "/" + m.group(1) + "{id}" + p[m.end() :], m.group(2)
     return None, None
 
 
@@ -91,6 +103,7 @@ _TOKEN = re.compile(r"^(?=.*\d)(?=.*[A-Za-z])[A-Za-z0-9+/=_-]{16,}$")
 def _sent_signature(path, body):
     """The page plus the name=value pairs a request sends, random tokens left out."""
     from urllib.parse import parse_qsl
+
     page, _, query = str(path or "").partition("?")
     b = str(body or "")
     pairs = parse_qsl(query, keep_blank_values=True)
@@ -107,17 +120,20 @@ def _page_shapes(path, ip):
     (index.php?page=user-poll.php) that value is a link, so it names the page; anything else
     (a search, a name, an ID, a payload) is input and does not."""
     from urllib.parse import parse_qsl
+
     base = path.map(_shape)
     pairs = [[(k, v) for k, v in parse_qsl(p.partition("?")[2], keep_blank_values=True)] for p in path]
-    flat = pd.DataFrame([(i, b, k, v) for i, b, ps in zip(path.index, base, pairs) for k, v in ps],
-                        columns=["row", "base", "k", "v"])
+    flat = pd.DataFrame(
+        [(i, b, k, v) for i, b, ps in zip(path.index, base, pairs) for k, v in ps], columns=["row", "base", "k", "v"]
+    )
     if flat.empty:
         return base
     flat["ip"] = ip.loc[flat["row"]].values
     # Only a value that names a page (user-poll.php, /admin/index.html) can be a link; a
     # name, a button label or a number is input, however many visitors send it.
-    shared = (flat.groupby(["base", "k", "v"])["ip"].transform("nunique") >= SHARED_BY) \
-        & flat["v"].str.contains(_PAGE_VALUE)
+    shared = (flat.groupby(["base", "k", "v"])["ip"].transform("nunique") >= SHARED_BY) & flat["v"].str.contains(
+        _PAGE_VALUE
+    )
     kv = (flat["k"] + "=" + flat["v"])[shared]
     nav = kv.groupby(flat.loc[shared, "row"]).agg(lambda x: "&".join(sorted(x)))
     return base.where(~base.index.isin(nav.index), base + "?" + nav.reindex(base.index).fillna(""))
@@ -154,7 +170,7 @@ def context_features(df):
     st = pd.to_numeric(d["status"], errors="coerce").fillna(0).astype(int)
     size = pd.to_numeric(d["size"], errors="coerce").fillna(0) if "size" in d else pd.Series(0, index=d.index)
     page = path.str.split("?").str[0]
-    who = d["_visitor"]                   # v10: IP + user agent (ml/sessions.py visitor_key)
+    who = d["_visitor"]  # v10: IP + user agent (ml/sessions.py visitor_key)
     shape = _page_shapes(path, who)
     ids = pd.Series([_object_id(p, b) for p, b in zip(path, body)], index=d.index)
     res, rid = ids.str[0], ids.str[1]
@@ -178,7 +194,7 @@ def context_features(df):
     f["payload_score"] = (d["proba"].values >= 0.5).astype(float) if "proba" in d else 0.0
     n_ips = max(2, who.nunique())
     visitors = who.groupby(shape).transform("nunique")
-    f["page_popularity"] = np.log(visitors) / np.log(n_ips)      # 0 = only this visitor, 1 = everyone
+    f["page_popularity"] = np.log(visitors) / np.log(n_ips)  # 0 = only this visitor, 1 = everyone
     # The answer = status + size rounded to 256 bytes: a not-found page that repeats the
     # requested address back changes its size by a few bytes, it is still the same page.
     answer = st.astype(str) + ":" + (size // 256).astype(int).astype(str)
@@ -229,7 +245,9 @@ def context_features(df):
     # A scanner gets one answer (the not-found page, whatever its status) for most of the
     # different pages it tries; a person or a crawler gets real pages of many sizes.
     pages_per_answer = shape.groupby([session, answer]).transform("nunique")
-    f["s_top_answer_share"] = pages_per_answer.groupby(session).transform("max") / shape.groupby(session).transform("nunique")
+    f["s_top_answer_share"] = pages_per_answer.groupby(session).transform("max") / shape.groupby(session).transform(
+        "nunique"
+    )
     return f[FEATURES].astype(float), d
 
 
@@ -251,8 +269,10 @@ def training_target(d, X):
 
 def new_model():
     from xgboost import XGBClassifier
-    return XGBClassifier(n_estimators=300, max_depth=4, learning_rate=0.1, subsample=0.8,
-                         colsample_bytree=0.8, n_jobs=2, random_state=0)
+
+    return XGBClassifier(
+        n_estimators=300, max_depth=4, learning_rate=0.1, subsample=0.8, colsample_bytree=0.8, n_jobs=2, random_state=0
+    )
 
 
 def fit(X, y):

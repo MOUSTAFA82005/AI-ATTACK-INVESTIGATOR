@@ -28,6 +28,7 @@ least 10% of the session (crawlers meet dead links too); pages are compared by s
 a session whose user agent is a search-engine crawler counts its page reading as low
 risk (never hidden: the user agent can be faked, and its attack payloads still count).
 """
+
 import json
 import re
 import zlib
@@ -38,44 +39,69 @@ import pandas as pd
 from ml.features import value_features
 from ml import graphql
 
-SESSION_GAP = pd.Timedelta(minutes=30)   # a new session starts after 30 min of silence
+SESSION_GAP = pd.Timedelta(minutes=30)  # a new session starts after 30 min of silence
 
 LOGIN_PATH = re.compile(r"login|signin|sign-in|logon|auth|session|token", re.I)
-MIN_FAILED_LOGINS = 3        # normal users in run3: at most 2 failures
-MIN_LOGIN_ATTEMPTS = 4       # on one login form, for sites that answer a failed login with 200/302;
-                             # normal users in run3/run4 (both sites): at most 3, so 4 is the
-                             # lowest value that flags nobody normal. 5 missed the slow brute
-                             # force on DVWA, which sends only 3 to 5 attempts.
-CLEAR_LOGIN_ATTEMPTS = 6     # below this (4-5 attempts, no clear failures) a session looks like a
-                             # user who mistyped a few times, so it stays medium risk: a warning
-                             # for the investigator, not a verdict
-MIN_IDS_PER_RESOURCE = 15    # normal users in run3: at most 4; leaves room for heavy shoppers
-MIN_PROBES = 3               # requests for files like /.env, /.git, *.bak
-MIN_NOT_FOUND = 10           # 404 answers (sites that return 404 for missing pages)
-MIN_NOT_FOUND_SHARE = 0.10   # ... and at least this share of the session's requests: a crawler that
-                             # reads thousands of real pages also meets some dead links (zanbil dev:
-                             # search-engine bots at 1-7%); lab scanners are at 16% or more
-MIN_SERVER_ERRORS = 3        # 5xx answers
-MIN_COMMON_VISITS = 5        # a page opened this often by unflagged visitors is an ordinary page
-CATCH_ALL_PATHS = 15         # a 200 answer of one size for this many different paths is the site's
-                             # catch-all page ("not found" sent as 200, as single-page apps do);
-                             # real pages of one size: at most 9 in the semicomplete log
+MIN_FAILED_LOGINS = 3  # normal users in run3: at most 2 failures
+MIN_LOGIN_ATTEMPTS = 4  # on one login form, for sites that answer a failed login with 200/302;
+# normal users in run3/run4 (both sites): at most 3, so 4 is the
+# lowest value that flags nobody normal. 5 missed the slow brute
+# force on DVWA, which sends only 3 to 5 attempts.
+CLEAR_LOGIN_ATTEMPTS = 6  # below this (4-5 attempts, no clear failures) a session looks like a
+# user who mistyped a few times, so it stays medium risk: a warning
+# for the investigator, not a verdict
+MIN_IDS_PER_RESOURCE = 15  # normal users in run3: at most 4; leaves room for heavy shoppers
+MIN_PROBES = 3  # requests for files like /.env, /.git, *.bak
+MIN_NOT_FOUND = 10  # 404 answers (sites that return 404 for missing pages)
+MIN_NOT_FOUND_SHARE = 0.10  # ... and at least this share of the session's requests: a crawler that
+# reads thousands of real pages also meets some dead links (zanbil dev:
+# search-engine bots at 1-7%); lab scanners are at 16% or more
+MIN_SERVER_ERRORS = 3  # 5xx answers
+MIN_COMMON_VISITS = 5  # a page opened this often by unflagged visitors is an ordinary page
+CATCH_ALL_PATHS = 15  # a 200 answer of one size for this many different paths is the site's
+# catch-all page ("not found" sent as 200, as single-page apps do);
+# real pages of one size: at most 9 in the semicomplete log
 
 _ID_SEGMENT = re.compile(r"/(\d+)(?=/|$)")
 # Files the browser fetches by itself (pictures, scripts, styles, fonts). A shop page shows dozens
 # of product pictures, so their numbers are not object IDs a visitor asks for.
-_STATIC = re.compile(r"\.(jpe?g|png|gif|webp|svg|ico|bmp|css|js|map|woff2?|ttf|eot|mp4|webm|mp3)$"
-                     r"|/(images?|img|thumbs?|thumbnails?|static|assets|media|fonts?|css|js)(/|$)", re.I)
+_STATIC = re.compile(
+    r"\.(jpe?g|png|gif|webp|svg|ico|bmp|css|js|map|woff2?|ttf|eot|mp4|webm|mp3)$"
+    r"|/(images?|img|thumbs?|thumbnails?|static|assets|media|fonts?|css|js)(/|$)",
+    re.I,
+)
 # Query parameters whose number is not an object: paging, sorting and cache-busting.
-_NOT_ID_PARAMS = {"_", "page", "p", "pg", "offset", "start", "limit", "size", "per_page", "perpage", "sort",
-                  "order", "t", "ts", "v", "ver", "rnd", "rand", "cb"}
+_NOT_ID_PARAMS = {
+    "_",
+    "page",
+    "p",
+    "pg",
+    "offset",
+    "start",
+    "limit",
+    "size",
+    "per_page",
+    "perpage",
+    "sort",
+    "order",
+    "t",
+    "ts",
+    "v",
+    "ver",
+    "rnd",
+    "rand",
+    "cb",
+}
 _NUMBER = re.compile(r"\d+")
 PASSWORD_FIELD = re.compile(r"pass|pwd", re.I)
 # Search-engine crawlers say who they are in the user agent. They read thousands of pages and
 # meet dead links, which looks like enumeration and scanning. The user agent can be faked, so a
 # crawler is never hidden: its reading counts as low risk, and any attack payload still counts.
-CRAWLER_AGENT = re.compile(r"googlebot|bingbot|msnbot|yandex(?:bot|images)|baiduspider|duckduckbot|applebot"
-                           r"|slurp|petalbot|seznambot|sogou", re.I)
+CRAWLER_AGENT = re.compile(
+    r"googlebot|bingbot|msnbot|yandex(?:bot|images)|baiduspider|duckduckbot|applebot"
+    r"|slurp|petalbot|seznambot|sogou",
+    re.I,
+)
 
 
 def _id_of(path):
@@ -123,7 +149,7 @@ def field_names(path, body=""):
     names = [k for k, _ in parse_qsl(query, keep_blank_values=True)]
     b = str(body or "").strip()
     gql = graphql.field_names(b)
-    if gql is not None:                 # GraphQL: the query's argument names are its fields
+    if gql is not None:  # GraphQL: the query's argument names are its fields
         return names + gql
     if b.startswith("{"):
         try:
@@ -156,8 +182,8 @@ def _is_probe(method, path):
 # (stated in the report as a limitation; v12 merges them back, see visitor_key).
 SPLIT_BY_AGENT = True
 _DIGITS = re.compile(r"\d+")
-ROTATE_MIN_AGENTS = 4     # v12: at least this many agents on one IP ...
-ROTATE_RATIO = 0.4        # ... and at least one new agent per 2.5 requests -> one visitor (the IP)
+ROTATE_MIN_AGENTS = 4  # v12: at least this many agents on one IP ...
+ROTATE_RATIO = 0.4  # ... and at least one new agent per 2.5 requests -> one visitor (the IP)
 
 
 def visitor_key(df):
@@ -196,7 +222,7 @@ def _one_session(s, learned=None):
     per_form = s[is_login].groupby("_path0").size()
     failed = is_login & s["status"].isin([401, 403])
     login_ok = is_login & s["status"].between(200, 399)
-    ok_after_fail = bool((login_ok & failed.cummax()).any())     # a success after the first failure
+    ok_after_fail = bool((login_ok & failed.cummax()).any())  # a success after the first failure
     has_id = s["_res"].notna()
     ids = s[has_id].groupby("_res")["_id"].nunique()
     probes = sum(_is_probe(m, p) for m, p in zip(s["method"], s["path"]))
@@ -229,15 +255,20 @@ def _one_session(s, learned=None):
         score += min(60, 15 * n_attacks)
         reasons.append(f"{n_attacks} requests carry an attack payload")
     rule_bf = stats["failed_logins"] >= MIN_FAILED_LOGINS or stats["login_attempts"] >= MIN_LOGIN_ATTEMPTS
-    if learned is not None:          # the context model decided (ml/context_model.py)
+    if learned is not None:  # the context model decided (ml/context_model.py)
         rule_bf = "bruteforce" in learned
     if rule_bf:
         behaviours.append("bruteforce")
-        clear = (stats["failed_logins"] >= MIN_FAILED_LOGINS or stats["login_attempts"] >= CLEAR_LOGIN_ATTEMPTS
-                 or learned is not None)
+        clear = (
+            stats["failed_logins"] >= MIN_FAILED_LOGINS
+            or stats["login_attempts"] >= CLEAR_LOGIN_ATTEMPTS
+            or learned is not None
+        )
         score += 70 if clear else 40
-        reasons.append(f"{stats['failed_logins']} failed logins, {stats['login_attempts']} login attempts on {stats['login_form']}"
-                       + ("" if clear else " (possible slow brute force, or a user who mistyped)"))
+        reasons.append(
+            f"{stats['failed_logins']} failed logins, {stats['login_attempts']} login attempts on {stats['login_form']}"
+            + ("" if clear else " (possible slow brute force, or a user who mistyped)")
+        )
         if ok_after_fail:
             score += 30
             reasons.append("a login succeeded after the failures (possible compromised account)")
@@ -247,9 +278,11 @@ def _one_session(s, learned=None):
     if learned is not None:
         enumerates, scans, crawler = "enumeration" in learned, "scan" in learned, False
     if crawler and (enumerates or scans):
-        score = max(score, 10)          # shown as low risk; never raises a risk the payloads gave
-        reasons.append(f"a search-engine crawler by its user agent (can be faked) reading many pages: "
-                       f"{stats['max_ids_one_resource']} IDs of one resource, {missing} not-found answers")
+        score = max(score, 10)  # shown as low risk; never raises a risk the payloads gave
+        reasons.append(
+            f"a search-engine crawler by its user agent (can be faked) reading many pages: "
+            f"{stats['max_ids_one_resource']} IDs of one resource, {missing} not-found answers"
+        )
     else:
         if enumerates:
             behaviours.append("enumeration")
@@ -258,25 +291,31 @@ def _one_session(s, learned=None):
         if scans:
             behaviours.append("scan")
             score += 30
-            reasons.append(f"{stats['probes']} probes for hidden files, {missing} not-found answers"
-                           + (f" ({stats['soft_not_found']} of them the site's catch-all page)" if stats["soft_not_found"] else ""))
-    known = int(s["known_probe"].sum()) if "known_probe" in s else 0     # ml/probes.py
+            reasons.append(
+                f"{stats['probes']} probes for hidden files, {missing} not-found answers"
+                + (f" ({stats['soft_not_found']} of them the site's catch-all page)" if stats["soft_not_found"] else "")
+            )
+    known = int(s["known_probe"].sum()) if "known_probe" in s else 0  # ml/probes.py
     if known and "scan" not in behaviours:
         behaviours.append("scan")
         score += 30
-        reasons.append(f"{known} request{'s' if known > 1 else ''} for files that scanners look for "
-                       "(backups, dumps, config or version-control files) that the site does not have")
+        reasons.append(
+            f"{known} request{'s' if known > 1 else ''} for files that scanners look for "
+            "(backups, dumps, config or version-control files) that the site does not have"
+        )
     if stats["server_errors"] >= MIN_SERVER_ERRORS and score:
         score += 10
         reasons.append(f"{stats['server_errors']} server errors")
 
     score = min(100, score)
-    stats.update({
-        "behaviours": behaviours,
-        "risk_score": score,
-        "risk_level": "high" if score >= 70 else "medium" if score >= 30 else "low" if score else "none",
-        "reasons": reasons,
-    })
+    stats.update(
+        {
+            "behaviours": behaviours,
+            "risk_score": score,
+            "risk_level": "high" if score >= 70 else "medium" if score >= 30 else "low" if score else "none",
+            "reasons": reasons,
+        }
+    )
     return stats
 
 
@@ -302,12 +341,17 @@ def analyze_sessions(df, context_model=None):
     learned = None
     if context_model is not None:
         from ml.context_model import context_features, predict_behaviours
+
         X, ordered = context_features(df.assign(proba=df["proba"] if "proba" in df else df["pred"].astype(float)))
         names, _ = predict_behaviours(context_model, X)
         d["_learned"] = pd.Series(names, index=ordered.index).reindex(d.index).values
         learned = d.groupby("session")["_learned"].agg(lambda b: set(b) - {""})
-    sessions = pd.DataFrame([_one_session(s, None if learned is None else learned[k]) | {"session": k}
-                             for k, s in d.groupby("session", sort=False)])
+    sessions = pd.DataFrame(
+        [
+            _one_session(s, None if learned is None else learned[k]) | {"session": k}
+            for k, s in d.groupby("session", sort=False)
+        ]
+    )
 
     # Mark the requests that make up each detected behaviour.
     flags = sessions.set_index("session")["behaviours"]
@@ -315,10 +359,12 @@ def analyze_sessions(df, context_model=None):
     # A brute force is the many attempts on one form, not the attacker's own login to the site.
     on_form = d["_login"] & (d["_path0"] == d["session"].map(sessions.set_index("session")["login_form"]))
     enum_res = d["session"].map(sessions.set_index("session")["enumerated_resources"])
-    in_enum = pd.Series([r in e for r, e in zip(d["_res"], enum_res)], index=d.index)   # every resource swept
+    in_enum = pd.Series([r in e for r, e in zip(d["_res"], enum_res)], index=d.index)  # every resource swept
     # In a scan, the probes are plain GETs of a path (no query, no form): a
     # search or a login from the same IP is ordinary use and is not marked.
-    scan_like = ((d["method"] == "GET") & ~d["path"].str.contains(r"\?", regex=True)) | (d["status"] == 404) | d["_soft404"]
+    scan_like = (
+        ((d["method"] == "GET") & ~d["path"].str.contains(r"\?", regex=True)) | (d["status"] == 404) | d["_soft404"]
+    )
     # Pages that ordinary visitors of this site open too (sessions with no detected
     # behaviour) are not probes: an attacker loading the login page is not scanning it.
     quiet = d["session"].map(flags.map(len)) == 0
@@ -336,9 +382,9 @@ def analyze_sessions(df, context_model=None):
     if learned is not None:
         d["behaviour"] = d.pop("_learned")
     else:
-        for name in reversed(list(marks)):           # bruteforce wins over enumeration over scan
+        for name in reversed(list(marks)):  # bruteforce wins over enumeration over scan
             d.loc[marks[name], "behaviour"] = name
-    if "known_probe" in d:                            # a known scanner target is part of the scan
+    if "known_probe" in d:  # a known scanner target is part of the scan
         d.loc[d["known_probe"].astype(bool) & (d["behaviour"] == ""), "behaviour"] = "scan"
     d["session_attack"] = (d["behaviour"] != "").astype(int)
     d = d.drop(columns=["_t", "_path0", "_soft404", "_login", "_res", "_id", "_visitor"])

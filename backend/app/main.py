@@ -1,4 +1,5 @@
 """FastAPI backend for the AI Attack Investigator."""
+
 import os
 import re
 import sys
@@ -23,6 +24,7 @@ sys.path.insert(0, str(ROOT))
 
 # Settings kept on this machine only (e-mail, admin bootstrap): config/mail.env, never committed.
 from backend.app.mailer import load_settings  # noqa: E402
+
 _loaded = load_settings()
 if _loaded:
     print(f"[settings] read {', '.join(sorted(_loaded))} from config/mail.env", file=sys.stderr, flush=True)
@@ -45,14 +47,18 @@ from backend.app import accounts, campaigns, history, trusted  # noqa: E402
 # The API description pages (/docs, /redoc, /openapi.json) are off: they map every endpoint
 # for a stranger. Set AAI_API_DOCS=1 on your own laptop to see them.
 _DOCS = os.environ.get("AAI_API_DOCS") == "1"
-app = FastAPI(title="TALON INVESTIGATOR", docs_url="/docs" if _DOCS else None,
-              redoc_url="/redoc" if _DOCS else None, openapi_url="/openapi.json" if _DOCS else None)
+app = FastAPI(
+    title="TALON INVESTIGATOR",
+    docs_url="/docs" if _DOCS else None,
+    redoc_url="/redoc" if _DOCS else None,
+    openapi_url="/openapi.json" if _DOCS else None,
+)
 FRONTEND = ROOT / "frontend"
 MAX_UPLOAD_MB = 50
 MAX_UPLOAD_BYTES = MAX_UPLOAD_MB * 1024 * 1024
-MAX_FILENAME = 120                 # characters of the uploaded file's name that are kept
-MAX_JOBS = 2                       # log analyses that may run at the same time (they use the CPU) ...
-MAX_SAVED = 500                    # ... and saved investigations per account
+MAX_FILENAME = 120  # characters of the uploaded file's name that are kept
+MAX_JOBS = 2  # log analyses that may run at the same time (they use the CPU) ...
+MAX_SAVED = 500  # ... and saved investigations per account
 
 # Loaded once at startup. Train it first with: python -m ml.train_detector
 detector = joblib.load(MODEL_PATH) if MODEL_PATH.exists() else None
@@ -63,12 +69,12 @@ type_model = load_type_model()
 _CONTEXT_PATH = ROOT / "models" / "context.joblib"
 context_model = load_context_model(_CONTEXT_PATH) if _CONTEXT_PATH.exists() else None
 # Both are None when the model file is missing; the endpoints still work without them.
-next_step_model = NextStepModel.load()      # models/next_step.json
-block_tree = load_block_rules()             # models/block_rules.joblib
-fix_finder = FixFinder()                    # k-NN over the knowledge base, built once
+next_step_model = NextStepModel.load()  # models/next_step.json
+block_tree = load_block_rules()  # models/block_rules.joblib
+fix_finder = FixFinder()  # k-NN over the knowledge base, built once
 
 
-if os.environ.get("AAI_ADMIN_EMAIL"):         # hosted demo only; on a laptop use: python -m backend.app.auth create
+if os.environ.get("AAI_ADMIN_EMAIL"):  # hosted demo only; on a laptop use: python -m backend.app.auth create
     bootstrap_from_env(get_auth().store)
 
 
@@ -83,21 +89,28 @@ app.mount("/static", StaticFiles(directory=FRONTEND / "static"), name="static")
 @app.exception_handler(StarletteHTTPException)
 async def not_found_page(request: Request, exc: StarletteHTTPException):
     """A browser that opens a page that does not exist gets the 404 page; API callers keep the JSON error."""
-    wants_page = (exc.status_code == 404 and request.method == "GET"
-                  and not request.url.path.startswith("/static/")
-                  and "text/html" in request.headers.get("accept", ""))
+    wants_page = (
+        exc.status_code == 404
+        and request.method == "GET"
+        and not request.url.path.startswith("/static/")
+        and "text/html" in request.headers.get("accept", "")
+    )
     if wants_page:
         return FileResponse(FRONTEND / "404.html", status_code=404)
     return await http_exception_handler(request, exc)
+
+
 app.include_router(accounts.router)
 app.include_router(history.router)
 app.include_router(trusted.router)
 
 SECURITY_HEADERS = {
     # Only this server's own files: no inline scripts, no other sites, no framing.
-    "Content-Security-Policy": ("default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
-                                "font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; "
-                                "form-action 'self'; frame-ancestors 'none'"),
+    "Content-Security-Policy": (
+        "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
+        "font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; "
+        "form-action 'self'; frame-ancestors 'none'"
+    ),
     "X-Content-Type-Options": "nosniff",
     "X-Frame-Options": "DENY",
     "Referrer-Policy": "no-referrer",
@@ -105,9 +118,9 @@ SECURITY_HEADERS = {
     "Cross-Origin-Opener-Policy": "same-origin",
     "Cross-Origin-Resource-Policy": "same-origin",
 }
-HSTS = "max-age=31536000"           # sent only over HTTPS: the browser then refuses plain HTTP for a year
+HSTS = "max-age=31536000"  # sent only over HTTPS: the browser then refuses plain HTTP for a year
 # A request that changes something is refused when the browser says it came from another site.
-SAME_SITE = {"same-origin", "none"}   # "none" = typed in the address bar or a bookmark
+SAME_SITE = {"same-origin", "none"}  # "none" = typed in the address bar or a bookmark
 
 
 @app.middleware("http")
@@ -117,8 +130,9 @@ async def security(request: Request, call_next):
     if request.method not in ("GET", "HEAD", "OPTIONS"):
         origin = request.headers.get("origin")
         fetch_site = request.headers.get("sec-fetch-site")
-        if ((origin is not None and urlsplit(origin).netloc != request.url.netloc)
-                or (fetch_site is not None and fetch_site not in SAME_SITE)):
+        if (origin is not None and urlsplit(origin).netloc != request.url.netloc) or (
+            fetch_site is not None and fetch_site not in SAME_SITE
+        ):
             return JSONResponse({"detail": "Cross-site request refused."}, status_code=403)
     response = await call_next(request)
     for k, v in SECURITY_HEADERS.items():
@@ -126,7 +140,7 @@ async def security(request: Request, call_next):
     if is_https(request):
         response.headers.setdefault("Strict-Transport-Security", HSTS)
     if request.url.path.startswith(("/api/", "/me", "/investigate", "/analyze", "/login", "/signup")):
-        response.headers["Cache-Control"] = "no-store"      # results never stay in the browser cache
+        response.headers["Cache-Control"] = "no-store"  # results never stay in the browser cache
     return response
 
 
@@ -161,8 +175,9 @@ class _Jobs:
             if user_id in self._running:
                 raise HTTPException(429, "Your previous log is still being analysed. Wait for it to finish.")
             if len(self._running) >= MAX_JOBS:
-                raise HTTPException(503, "The server is busy with other logs. Try again in a minute.",
-                                    headers={"Retry-After": "30"})
+                raise HTTPException(
+                    503, "The server is busy with other logs. Try again in a minute.", headers={"Retry-After": "30"}
+                )
             self._running.add(user_id)
 
     def end(self, user_id):
@@ -215,36 +230,38 @@ def _predict(raw, threshold=MODES["sensitive"]):
     if fmt is None:
         raise HTTPException(
             400,
-            "Unknown log format. Upload a web server access log in one of these formats: "
-            f"{', '.join(FORMATS)}.",
+            f"Unknown log format. Upload a web server access log in one of these formats: {', '.join(FORMATS)}.",
         )
     if rows:
         # Everything below works on the ORIGINAL (unmasked) text.
         X = to_frame([r["method"] for r in rows], [r["path"] for r in rows], [r["body"] for r in rows])
-        probs = attack_proba(detector, X, [r["method"] for r in rows], [r["path"] for r in rows],
-                             [r["body"] for r in rows])
+        probs = attack_proba(
+            detector, X, [r["method"] for r in rows], [r["path"] for r in rows], [r["body"] for r in rows]
+        )
         pred = (probs >= threshold).astype(int)
 
         # A real file that the site served to a visitor is not a probe (same as eval/final_test.py).
-        frame = pd.DataFrame({"ip": [r["ip"] for r in rows],
-                              "path": [r["path"] for r in rows],
-                              "status": [r["status"] for r in rows]})
+        frame = pd.DataFrame(
+            {"ip": [r["ip"] for r in rows], "path": [r["path"] for r in rows], "status": [r["status"] for r in rows]}
+        )
         served = np.asarray(served_files(frame, X, pred), dtype=bool)
         pred[served] = 0
         # Known scanner targets the site does not have (ml/probes.py): no payload, so the session layer
         # marks them as a scan (they never become payload attacks).
         probe = probe_rows(frame["path"], frame["status"], [r["method"] for r in rows])
 
-        unusual = np.asarray(unusual_requests(X), dtype=bool) | served   # one call per log
-        why = reasons(detector, X)                                        # one call per log
+        unusual = np.asarray(unusual_requests(X), dtype=bool) | served  # one call per log
+        why = reasons(detector, X)  # one call per log
 
-        for r, p, is_attack, odd, sentences, was_served, is_probe in zip(rows, probs, pred, unusual, why, served, probe):
+        for r, p, is_attack, odd, sentences, was_served, is_probe in zip(
+            rows, probs, pred, unusual, why, served, probe
+        ):
             r["attack_prob"] = round(float(p), 3)
-            r["_proba"] = float(p)              # unrounded, for the session and defence layers (not returned)
+            r["_proba"] = float(p)  # unrounded, for the session and defence layers (not returned)
             r["label"] = "attack" if is_attack else "normal"
             r["unusual"] = bool(odd)
             r["known_probe"] = bool(is_probe)
-            r["reasons"] = [] if was_served else list(sentences)   # a request called normal has no reasons
+            r["reasons"] = [] if was_served else list(sentences)  # a request called normal has no reasons
             if is_probe:
                 r["reasons"].append(PROBE_REASON)
     return rows, skipped, fmt
@@ -296,7 +313,7 @@ def _clean(value):
     if isinstance(value, np.integer):
         return int(value)
     if isinstance(value, (float, np.floating)):
-        return None if value != value else float(value)   # NaN is the only value not equal to itself
+        return None if value != value else float(value)  # NaN is the only value not equal to itself
     return value
 
 
@@ -304,12 +321,27 @@ def _clean(value):
 # reasons of a request again after analyze_sessions has re-ordered everything.
 # user_agent: a visitor is IP + user agent (v10, ml/sessions.py visitor_key) and crawlers are told apart
 # by it; without this column every visitor behind one IP was merged into one session.
-_REQUEST_COLUMNS = ["ip", "timestamp", "method", "path", "status", "size", "body", "user_agent",
-                    "attack_prob", "_proba", "label", "known_probe", "row"]
+_REQUEST_COLUMNS = [
+    "ip",
+    "timestamp",
+    "method",
+    "path",
+    "status",
+    "size",
+    "body",
+    "user_agent",
+    "attack_prob",
+    "_proba",
+    "label",
+    "known_probe",
+    "row",
+]
+
 
 @app.post("/investigate")
-async def investigate(file: UploadFile = File(...), mode: str = Query("sensitive"), save: bool = Query(True),
-                      user=Depends(require_user)):
+async def investigate(
+    file: UploadFile = File(...), mode: str = Query("sensitive"), save: bool = Query(True), user=Depends(require_user)
+):
     """Group the requests of a log into sessions (one IP, gaps under 30 min) and score each one.
 
     mode: "sensitive" (default, threshold 0.7) or "quiet" (0.8), as in /analyze."""
@@ -322,7 +354,7 @@ async def investigate(file: UploadFile = File(...), mode: str = Query("sensitive
     result = await _run(user, _investigate, raw, threshold, _filename(file.filename), mode)
     # After the analysis, so detection (and the sealed-test path, _investigate) is unchanged.
     trusted.apply_trusted(result, trusted.networks(store.trusted(user["id"])))
-    await _run(user, campaigns.find_campaigns, result, raw)   # report only: never changes a verdict
+    await _run(user, campaigns.find_campaigns, result, raw)  # report only: never changes a verdict
     return _finish(result, user, save, started)
 
 
@@ -347,8 +379,8 @@ def _investigate(raw, threshold, filename, mode):
     # Input for analyze_sessions: one row per request, pred = the model's decision.
     df = pd.DataFrame(rows).assign(row=range(len(rows)))[_REQUEST_COLUMNS]
     df["pred"] = (df["label"] == "attack").astype(int)
-    df["proba"] = df.pop("_proba")                       # input of the behaviour model, as in eval/final_test.py
-    df["attack_prob"] = df["proba"]                        # defence rules use the unrounded value too
+    df["proba"] = df.pop("_proba")  # input of the behaviour model, as in eval/final_test.py
+    df["attack_prob"] = df["proba"]  # defence rules use the unrounded value too
     sessions, reqs = analyze_sessions(df, context_model)
 
     # Requests in time order. Rows without a readable time go last; ties keep file order.
@@ -369,8 +401,8 @@ def _investigate(raw, threshold, filename, mode):
 
     # Stage first: defence needs the stage (and a critical session is always blocked).
     reqs, sessions = add_stages(reqs, sessions)
-    sessions = add_next_steps(reqs, sessions, next_step_model)           # empty lists if no model
-    sessions = add_defense(reqs, sessions, fix_finder, block_tree)       # risk-level fallback if no tree
+    sessions = add_next_steps(reqs, sessions, next_step_model)  # empty lists if no model
+    sessions = add_defense(reqs, sessions, fix_finder, block_tree)  # risk-level fallback if no tree
 
     timelines = {sid: group for sid, group in reqs.groupby("session")}
 
@@ -383,33 +415,35 @@ def _investigate(raw, threshold, filename, mode):
         if group is not None:
             for r in group.to_dict("records"):
                 r = {k: _clean(v) for k, v in r.items()}
-                source = rows[r["row"]]                    # the row as parsed (has unusual + reasons)
+                source = rows[r["row"]]  # the row as parsed (has unusual + reasons)
                 if r["label"] == "attack":
                     attack_type = r["attack_type"]
                 elif r["session_attack"] == 1 and behaviours:
-                    attack_type = r["behaviour"]         # part of a behaviour, not a single-request attack
+                    attack_type = r["behaviour"]  # part of a behaviour, not a single-request attack
                 else:
                     attack_type = None
-                timeline.append({
-                    "timestamp": r["timestamp"],
-                    "method": r["method"],
-                    "path": mask_path(r["path"]),          # mask AFTER prediction and analysis
-                    "status": r["status"],
-                    "body": mask_secrets(r["body"]),
-                    "attack_prob": round(r["attack_prob"], 3),
-                    "label": r["label"],
-                    "session_attack": r["session_attack"],
-                    "is_attack": r["label"] == "attack" or r["session_attack"] == 1,
-                    "attack_type": attack_type,
-                    "stage": r["stage"],
-                    "unusual": source["unusual"],
-                    "reasons": list(source["reasons"]),
-                })
+                timeline.append(
+                    {
+                        "timestamp": r["timestamp"],
+                        "method": r["method"],
+                        "path": mask_path(r["path"]),  # mask AFTER prediction and analysis
+                        "status": r["status"],
+                        "body": mask_secrets(r["body"]),
+                        "attack_prob": round(r["attack_prob"], 3),
+                        "label": r["label"],
+                        "session_attack": r["session_attack"],
+                        "is_attack": r["label"] == "attack" or r["session_attack"] == 1,
+                        "attack_type": attack_type,
+                        "stage": r["stage"],
+                        "unusual": source["unusual"],
+                        "reasons": list(source["reasons"]),
+                    }
+                )
         s["timeline"] = timeline
         # Distinct types in this session, most frequent first.
         counts = Counter(t["attack_type"] for t in timeline if t["attack_type"])
         s["attack_types"] = [name for name, _ in counts.most_common()]
-        s["unusual_requests"] = sum(t["unusual"] for t in timeline)   # a review mark, not a risk input
+        s["unusual_requests"] = sum(t["unusual"] for t in timeline)  # a review mark, not a risk input
         out.append(s)
 
     result["sessions_total"] = len(out)
@@ -424,5 +458,6 @@ def _finish(result, user, save, started):
     result["seconds"] = round(seconds, 1)
     if save:
         result["id"] = get_auth().store.save_investigation(
-            user["id"], result["filename"], history.summarize(result, seconds), result)
+            user["id"], result["filename"], history.summarize(result, seconds), result
+        )
     return result

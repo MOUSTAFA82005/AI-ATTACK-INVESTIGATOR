@@ -15,29 +15,36 @@ Every parsed row has the same keys: ip, time (as written in the log),
 timestamp (ISO 8601, or "" if the time could not be read), method, path
 (path + query string), status, size, user_agent, body ("" when the log has none).
 """
+
 import ipaddress
 import json
 import re
 from datetime import datetime, timezone
 from urllib.parse import urlsplit
 
-_Q = r'"(?P<{}>(?:[^"\\]|\\.)*)"'          # a quoted field that may contain \"
+_Q = r'"(?P<{}>(?:[^"\\]|\\.)*)"'  # a quoted field that may contain \"
 
 _COMBINED = re.compile(
     r'(?P<ip>\S+) \S+ (?P<user>\S+) \[(?P<time>[^\]]+)\] '
-    + _Q.format("request") + r' (?P<status>\d{3}) (?P<size>\S+) '
-    + _Q.format("referer") + " " + _Q.format("agent")
+    + _Q.format("request")
+    + r' (?P<status>\d{3}) (?P<size>\S+) '
+    + _Q.format("referer")
+    + " "
+    + _Q.format("agent")
     + r'(?P<extra>(?: "(?:[^"\\]|\\.)*")*)\s*$'
 )
 _VHOST = re.compile(r"(?P<vhost>\S+:\d+) (?P<rest>.*)$")
 _COMMON = re.compile(
     r'(?P<ip>\S+) \S+ (?P<user>\S+) \[(?P<time>[^\]]+)\] '
-    + _Q.format("request") + r' (?P<status>\d{3}) (?P<size>\S+)\s*$'
+    + _Q.format("request")
+    + r' (?P<status>\d{3}) (?P<size>\S+)\s*$'
 )
 _ALB = re.compile(
     r'(?:(?:http|https|h2|grpcs|ws|wss) )?(?P<time>\d{4}-\d\d-\d\dT\S+) \S+ '
     r'(?P<ip>[^\s:]+|\[[^\]]+\]):\d+ \S+ \S+ \S+ \S+ (?P<status>\d{3}|-) \S+ \S+ (?P<size>\d+) '
-    + _Q.format("request") + " " + _Q.format("agent")
+    + _Q.format("request")
+    + " "
+    + _Q.format("agent")
 )
 _EXTRA_FIELD = re.compile(r'"((?:[^"\\]|\\.)*)"')
 
@@ -98,12 +105,21 @@ def _int(s):
 
 
 def _row(ip, time, timestamp, method, path, status, size, agent, body):
-    return {"ip": ip, "time": time, "timestamp": timestamp, "method": method,
-            "path": path, "status": _int(status), "size": _int(size),
-            "user_agent": agent, "body": body}
+    return {
+        "ip": ip,
+        "time": time,
+        "timestamp": timestamp,
+        "method": method,
+        "path": path,
+        "status": _int(status),
+        "size": _int(size),
+        "user_agent": agent,
+        "body": body,
+    }
 
 
 # ---------- one parser per format: line -> row or None ----------
+
 
 def _parse_combined(line):
     m = _COMBINED.match(line)
@@ -116,8 +132,17 @@ def _parse_combined(line):
     # writes X-Forwarded-For there instead, which is never a request body.
     if extras and not _is_ip_list(extras[0]):
         body = extras[0]
-    return _row(m["ip"], m["time"], _iso(m["time"], "%d/%b/%Y:%H:%M:%S %z"), method, path,
-                m["status"], m["size"], _unescape(m["agent"]), body)
+    return _row(
+        m["ip"],
+        m["time"],
+        _iso(m["time"], "%d/%b/%Y:%H:%M:%S %z"),
+        method,
+        path,
+        m["status"],
+        m["size"],
+        _unescape(m["agent"]),
+        body,
+    )
 
 
 def _parse_vhost(line):
@@ -130,8 +155,9 @@ def _parse_common(line):
     if not m:
         return None
     method, path = _split_request(_unescape(m["request"]))
-    return _row(m["ip"], m["time"], _iso(m["time"], "%d/%b/%Y:%H:%M:%S %z"), method, path,
-                m["status"], m["size"], "", "")
+    return _row(
+        m["ip"], m["time"], _iso(m["time"], "%d/%b/%Y:%H:%M:%S %z"), method, path, m["status"], m["size"], "", ""
+    )
 
 
 def _parse_alb(line):
@@ -139,28 +165,56 @@ def _parse_alb(line):
     if not m:
         return None
     method, path = _split_request(m["request"])
-    return _row(m["ip"].strip("[]"), m["time"], _iso(m["time"]), method, path,
-                m["status"], m["size"], m["agent"], "")
+    return _row(m["ip"].strip("[]"), m["time"], _iso(m["time"]), method, path, m["status"], m["size"], m["agent"], "")
 
 
 # JSON logs name the same thing in many ways; first key found wins.
 _JSON_KEYS = {
-    "ip": ["remote_addr", "client_ip", "clientip", "client.ip", "ClientHost", "remote_ip", "ip",
-           "src_ip", "httpRequest.remoteIp", "request.remote_ip", "c-ip"],
-    "time": ["time_local", "time_iso8601", "@timestamp", "timestamp", "time", "ts", "StartUTC",
-             "datetime", "date"],
-    "method": ["request_method", "method", "http_method", "httpRequest.requestMethod",
-               "request.method", "RequestMethod", "cs-method"],
-    "uri": ["request_uri", "uri", "url", "path", "httpRequest.requestUrl", "request.uri",
-            "RequestPath", "cs-uri-stem"],
+    "ip": [
+        "remote_addr",
+        "client_ip",
+        "clientip",
+        "client.ip",
+        "ClientHost",
+        "remote_ip",
+        "ip",
+        "src_ip",
+        "httpRequest.remoteIp",
+        "request.remote_ip",
+        "c-ip",
+    ],
+    "time": ["time_local", "time_iso8601", "@timestamp", "timestamp", "time", "ts", "StartUTC", "datetime", "date"],
+    "method": [
+        "request_method",
+        "method",
+        "http_method",
+        "httpRequest.requestMethod",
+        "request.method",
+        "RequestMethod",
+        "cs-method",
+    ],
+    "uri": ["request_uri", "uri", "url", "path", "httpRequest.requestUrl", "request.uri", "RequestPath", "cs-uri-stem"],
     "query": ["query_string", "args", "query", "cs-uri-query"],
     "request": ["request"],
-    "status": ["status", "status_code", "response_code", "httpRequest.status", "DownstreamStatus",
-               "sc-status"],
-    "size": ["body_bytes_sent", "bytes_sent", "size", "httpRequest.responseSize", "size_bytes",
-             "DownstreamContentSize", "sc-bytes"],
-    "agent": ["http_user_agent", "user_agent", "userAgent", "httpRequest.userAgent",
-              "request.headers.User-Agent", "request_User-Agent", "cs(User-Agent)"],
+    "status": ["status", "status_code", "response_code", "httpRequest.status", "DownstreamStatus", "sc-status"],
+    "size": [
+        "body_bytes_sent",
+        "bytes_sent",
+        "size",
+        "httpRequest.responseSize",
+        "size_bytes",
+        "DownstreamContentSize",
+        "sc-bytes",
+    ],
+    "agent": [
+        "http_user_agent",
+        "user_agent",
+        "userAgent",
+        "httpRequest.userAgent",
+        "request.headers.User-Agent",
+        "request_User-Agent",
+        "cs(User-Agent)",
+    ],
     "body": ["request_body", "body", "request.body"],
 }
 
@@ -172,7 +226,7 @@ def _flatten(d, prefix=""):
         if isinstance(v, dict):
             out.update(_flatten(v, key + "."))
         elif isinstance(v, list) and v and all(isinstance(x, str) for x in v):
-            out[key] = v[0]           # e.g. Caddy: headers are lists
+            out[key] = v[0]  # e.g. Caddy: headers are lists
         else:
             out[key] = v
     return out
@@ -207,10 +261,9 @@ def _parse_json(line):
         path += "?" + query
     t = get("time")
     ts = _iso(t, "%d/%b/%Y:%H:%M:%S %z") or _iso(t)
-    if not ts and re.fullmatch(r"\d{9,10}(\.\d+)?", t):        # Unix seconds
+    if not ts and re.fullmatch(r"\d{9,10}(\.\d+)?", t):  # Unix seconds
         ts = datetime.fromtimestamp(float(t), timezone.utc).isoformat()
-    return _row(get("ip"), t, ts, method, path, get("status"), get("size"), get("agent"),
-                get("body"))
+    return _row(get("ip"), t, ts, method, path, get("status"), get("size"), get("agent"), get("body"))
 
 
 class _W3C:
@@ -221,7 +274,7 @@ class _W3C:
 
     def header(self, line):
         if line.startswith("#Fields:"):
-            self.fields = line[len("#Fields:"):].split()
+            self.fields = line[len("#Fields:") :].split()
         return line.startswith("#")
 
     def parse(self, line):
@@ -239,8 +292,17 @@ class _W3C:
         agent = f.get("cs(User-Agent)", "-")
         agent = "" if agent == "-" else agent.replace("+", " ")
         t = f"{f.get('date', '')} {f.get('time', '')}".strip()
-        return _row(f.get("c-ip", ""), t, _iso(t, "%Y-%m-%d %H:%M:%S"), method, path,
-                    f.get("sc-status"), f.get("sc-bytes"), agent, "")
+        return _row(
+            f.get("c-ip", ""),
+            t,
+            _iso(t, "%Y-%m-%d %H:%M:%S"),
+            method,
+            path,
+            f.get("sc-status"),
+            f.get("sc-bytes"),
+            agent,
+            "",
+        )
 
 
 _LINE_PARSERS = {

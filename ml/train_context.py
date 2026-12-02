@@ -16,6 +16,7 @@ Training data, three kinds:
 
 tools_dir defaults to data/raw (files tool_<tool>_<site>.log); missing files are skipped.
 """
+
 import glob
 import os
 import sys
@@ -35,18 +36,28 @@ LAB_SITES = ["juiceshop", "dvwa", "bwapp", "mutillidae", "dvna", "vampi", "dvga"
 # Real tools, by family: what behaviour each one is. A file tool_<name>_<site>.log is one
 # run; its family is the part of <name> before "_" (nikto_ev -> nikto). Payload tools
 # (sqlmap, wapiti) are the detector's job and are not used here.
-TOOL_BEHAVIOUR = {"nikto": "scan", "ffuf": "scan", "dirb": "scan", "nmap": "scan", "whatweb": "scan",
-                  "hydra": "bruteforce", "sqlmap": "scan", "wapiti": "scan"}
+TOOL_BEHAVIOUR = {
+    "nikto": "scan",
+    "ffuf": "scan",
+    "dirb": "scan",
+    "nmap": "scan",
+    "whatweb": "scan",
+    "hydra": "bruteforce",
+    "sqlmap": "scan",
+    "wapiti": "scan",
+}
 PROBING_TOOLS = {"sqlmap", "wapiti"}
-BACKGROUND_RUNS = ["run4", "st31"]      # whose normal visitors the tool is laid over (first found)
+BACKGROUND_RUNS = ["run4", "st31"]  # whose normal visitors the tool is laid over (first found)
 ZANBIL_LINES = 200_000
 # More real traffic from other kinds of sites, all taken as normal (a few scanners may hide in
 # them; that label noise is small). With one real site only, every retrain found a different
 # shortcut that flagged ordinary clients somewhere else (package managers retrying a URL,
 # crawlers). Each is tested with itself left out (results/real_loo.csv).
-REAL_NORMAL_LOGS = {"publog": "public_apache_logs.log",        # elastic examples, apache
-                    "nasa": "nasa_access_jul95.log",            # NASA KSC, July 1995
-                    "nginx": "nginx_elastic.log"}               # elastic examples, nginx
+REAL_NORMAL_LOGS = {
+    "publog": "public_apache_logs.log",  # elastic examples, apache
+    "nasa": "nasa_access_jul95.log",  # NASA KSC, July 1995
+    "nginx": "nginx_elastic.log",
+}  # elastic examples, nginx
 REAL_LINES = 100_000
 # AIT-LDS v1.1 (v9, real tools against a webmail server with simulated users; converted by
 # eval/v9_convert_ait.py). Two hosts train, the other two are kept for the dev check
@@ -63,6 +74,7 @@ def _with_proba(df, detector):
 
 def lab_runs(detector):
     from ml.train_stage import run_paths
+
     for site in LAB_SITES:
         for run in LAB_RUNS:
             log, labels = run_paths(site, run)
@@ -131,7 +143,7 @@ def tool_runs(tools_dir):
 
 def tool_overlay(path, behaviour, background, detector):
     t = pd.DataFrame(parse_log(decode(open(path, "rb").read()))[0])
-    t = t[t["ip"] == t["ip"].value_counts().idxmax()].copy()      # the tool's own address
+    t = t[t["ip"] == t["ip"].value_counts().idxmax()].copy()  # the tool's own address
     t["ip"] = "tool-" + os.path.basename(path)
     t = _with_proba(t, detector)
     t["attack_type"] = behaviour
@@ -196,14 +208,22 @@ def ait_logs(detector, hosts=AIT_TRAIN_HOSTS):
         df["status"] = pd.to_numeric(df["status"], errors="coerce").fillna(0).astype(int)
         df["size"] = pd.to_numeric(df["size"], errors="coerce").fillna(0).astype(int)
         df["attack_type"] = df["attack_type"].replace({"upload": "tool_other", "webshell": "tool_other"})
-        guess = pd.Series([is_login_attempt(m, p, b) for m, p, b in zip(df["method"], df["path"], df["body"])],
-                          index=df.index)
+        guess = pd.Series(
+            [is_login_attempt(m, p, b) for m, p, b in zip(df["method"], df["path"], df["body"])], index=df.index
+        )
         df.loc[(df["attack_type"] == "bruteforce") & ~guess, "attack_type"] = "tool_other"
         yield host, _with_proba(df, detector)
 
 
-def build(tools_dir="data/raw", zanbil_log="data/raw/zanbil_access.log", skip_sites=(), skip_families=(),
-          skip_real=(), raw_dir="data/raw", ait_hosts=AIT_TRAIN_HOSTS):
+def build(
+    tools_dir="data/raw",
+    zanbil_log="data/raw/zanbil_access.log",
+    skip_sites=(),
+    skip_families=(),
+    skip_real=(),
+    raw_dir="data/raw",
+    ait_hosts=AIT_TRAIN_HOSTS,
+):
     """skip_sites / skip_families / skip_real: left out of training (leave-one-site-out /
     leave-one-tool-out / leave-one-real-log-out)."""
     detector = joblib.load(DETECTOR_PATH)
@@ -232,7 +252,7 @@ def build(tools_dir="data/raw", zanbil_log="data/raw/zanbil_access.log", skip_si
         F, d = context_features(df)
         X.append(F), y.append(training_target(d, F))
     X, y = pd.concat(X, ignore_index=True), pd.concat(y, ignore_index=True)
-    keep = y.notna()                     # payload attacks are the detector's job
+    keep = y.notna()  # payload attacks are the detector's job
     return X[keep], y[keep]
 
 

@@ -14,6 +14,7 @@ investigation page. It never changes a prediction. Two rules keep the sentences 
   the families that are present, in proportion to their counts. The size features (how
   many values, how much input) are not named: they do not say what kind of attack it is.
 """
+
 import numpy as np
 import xgboost as xgb
 
@@ -57,9 +58,23 @@ FEATURE_TEXT = {
 
 
 NOT_A_REASON = {"v_count", "v_log_total_len", "v_kw_total"}
-KEYWORD_PARTS = ["v_kw_sql", "v_kw_xss", "v_kw_trav", "v_kw_cmd", "p_kw_trav", "p_kw_xss",
-                 "p_probe_ext", "p_probe_path", "v_kw_ssrf", "v_kw_xxe", "v_kw_ssti", "v_kw_nosql",
-                 "v_kw_log4j", "v_kw_ldap", "v_kw_xpath"]     # v_kw_total = their sum (ml/features.py)
+KEYWORD_PARTS = [
+    "v_kw_sql",
+    "v_kw_xss",
+    "v_kw_trav",
+    "v_kw_cmd",
+    "p_kw_trav",
+    "p_kw_xss",
+    "p_probe_ext",
+    "p_probe_path",
+    "v_kw_ssrf",
+    "v_kw_xxe",
+    "v_kw_ssti",
+    "v_kw_nosql",
+    "v_kw_log4j",
+    "v_kw_ldap",
+    "v_kw_xpath",
+]  # v_kw_total = their sum (ml/features.py)
 
 
 def contributions(detector, X):
@@ -87,11 +102,11 @@ def reasons(detector, X, top=3, min_value=0.1):
     keep = [i for i, n in enumerate(names) if n not in NOT_A_REASON]
     out = []
     for r, row in enumerate(values):
-        if row.sum() <= 0:                      # log-odds <= 0: probability <= 0.5, normal
+        if row.sum() <= 0:  # log-odds <= 0: probability <= 0.5, normal
             out.append([])
             continue
         credit = row[:-1].copy()
-        if counts[r].sum() > 0:                 # hand v_kw_total's share to its families
+        if counts[r].sum() > 0:  # hand v_kw_total's share to its families
             credit[parts] += credit[total] * counts[r] / counts[r].sum()
         order = sorted((i for i in keep if present[r, i]), key=lambda i: -credit[i])[:top]
         out.append([FEATURE_TEXT.get(names[i], names[i]) for i in order if credit[i] >= min_value])

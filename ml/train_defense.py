@@ -12,6 +12,7 @@ it is a normal visitor. The tree learns to give that action from the session num
 Saves models/block_rules.joblib (do not commit) and prints the rules as if/else text.
 The locked final runs are never used here.
 """
+
 import joblib
 import pandas as pd
 from sklearn.tree import DecisionTreeClassifier, export_text
@@ -38,6 +39,7 @@ def true_actions(req, sessions):
     def action(session):
         k = kinds.get(session, set())
         return "block" if k & set(PAYLOAD_STEPS) else "rate_limit" if k else "allow"
+
     return sessions["session"].map(action)
 
 

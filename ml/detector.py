@@ -10,6 +10,7 @@ in the path), so the model is not tied to one site. See
 notebooks/04_site_independent_detector.ipynb for why: the old whole-request
 features flagged 96% of normal Juice Shop traffic; these flag 0%.
 """
+
 import re
 from pathlib import Path
 
@@ -64,7 +65,7 @@ def has_payload(X):
 # Files a site may really offer for download. A request for one is a probe when a
 # scanner guesses it, but not when the site serves it to an ordinary visitor.
 DOWNLOAD_EXT = (".tar", ".gz", ".tgz", ".zip", ".conf", ".ini", ".java")
-_FILE_SIGNALS = ["p_probe_ext", "p_probe_path", "v_kw_total"]   # v_kw_total counts p_probe_path
+_FILE_SIGNALS = ["p_probe_ext", "p_probe_path", "v_kw_total"]  # v_kw_total counts p_probe_path
 # Not given to the detector: a file name ending in .gz/.log/.zip/.bak is not a payload. A site
 # that hosts archives (real log: secrepo.com) gets every download flagged if the detector
 # decides on it. Whether someone is probing for files is judged by the behaviour model,
@@ -95,11 +96,22 @@ def served_files(df, X, pred):
     file_only = X[signal_columns(X)].drop(columns=_FILE_SIGNALS).sum(axis=1).values == 0
     status = pd.to_numeric(df["status"], errors="coerce").fillna(0).values
     served = ((status >= 200) & (status < 400)) | (status == 416)
-    cand = pred & file_only & served & path.map(lambda p: p.endswith(DOWNLOAD_EXT)).values \
+    cand = (
+        pred
+        & file_only
+        & served
+        & path.map(lambda p: p.endswith(DOWNLOAD_EXT)).values
         & (X["p_probe_path"].values == 0)
+    )
     other_alarm = pd.Series(pred & ~cand, index=df.index).groupby(df["ip"].values).transform("any").values
     # login/admin pages the site served: no IP condition, the page exists whoever opens it
-    page = pred & file_only & served & (X["p_probe_ext"].values == 0) & path.map(lambda p: bool(_SITE_PAGE.search(p))).values
+    page = (
+        pred
+        & file_only
+        & served
+        & (X["p_probe_ext"].values == 0)
+        & path.map(lambda p: bool(_SITE_PAGE.search(p))).values
+    )
     return (cand & ~other_alarm) | page
 
 
@@ -119,8 +131,11 @@ def attack_proba(detector, X, methods, paths, bodies):
     idx = [i for i, p in enumerate(paths) if QUOTED_LINK.search(p.split("?", 1)[0])]
     if idx:
         methods, bodies = list(methods), list(bodies)
-        fixed = [QUOTED_LINK.sub("", paths[i].split("?", 1)[0]) + (("?" + paths[i].split("?", 1)[1]) if "?" in paths[i] else "")
-                 for i in idx]
+        fixed = [
+            QUOTED_LINK.sub("", paths[i].split("?", 1)[0])
+            + (("?" + paths[i].split("?", 1)[1]) if "?" in paths[i] else "")
+            for i in idx
+        ]
         again = detector.predict_proba(to_frame([methods[i] for i in idx], fixed, [bodies[i] for i in idx]))[:, 1]
         proba[idx] = np.minimum(proba[idx], again)
     return proba
@@ -130,11 +145,31 @@ def build_pipeline(hand_cols, pos_weight=1.0, n_jobs=2, use_tfidf=False):
     """use_tfidf=True also adds character n-grams of the user values."""
     parts = [("hand", "passthrough", hand_cols)]
     if use_tfidf:
-        parts.insert(0, ("tfidf", TfidfVectorizer(analyzer="char", ngram_range=(2, 4), min_df=2,
-                                                  max_features=2_000, sublinear_tf=True,
-                                                  dtype=np.float32), "text"))
+        parts.insert(
+            0,
+            (
+                "tfidf",
+                TfidfVectorizer(
+                    analyzer="char",
+                    ngram_range=(2, 4),
+                    min_df=2,
+                    max_features=2_000,
+                    sublinear_tf=True,
+                    dtype=np.float32,
+                ),
+                "text",
+            ),
+        )
     features = ColumnTransformer(parts)
-    model = XGBClassifier(n_estimators=300, max_depth=6, learning_rate=0.1, tree_method="hist",
-                          max_bin=32, scale_pos_weight=pos_weight, n_jobs=n_jobs,
-                          random_state=42, eval_metric="logloss")
+    model = XGBClassifier(
+        n_estimators=300,
+        max_depth=6,
+        learning_rate=0.1,
+        tree_method="hist",
+        max_bin=32,
+        scale_pos_weight=pos_weight,
+        n_jobs=n_jobs,
+        random_state=42,
+        eval_metric="logloss",
+    )
     return Pipeline([("features", features), ("model", model)])

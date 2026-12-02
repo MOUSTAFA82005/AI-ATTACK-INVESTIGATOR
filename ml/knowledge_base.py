@@ -18,10 +18,11 @@ KNOWLEDGE_BASE = [
         "id": "sqli-query",
         "family": "sqli",
         "title": "SQL injection in a query parameter",
-        "owasp": "A03:2021 Injection", "cwe": "CWE-89",
+        "owasp": "A03:2021 Injection",
+        "cwe": "CWE-89",
         "source": "OWASP SQL Injection Prevention Cheat Sheet",
         "signs": "sql query parameter search filter id select union order by where quote comment "
-                 "server error 500 database",
+        "server error 500 database",
         "fix": [
             "Build every SQL query with parameterised statements (prepared statements); never "
             "join user input into the query text.",
@@ -35,7 +36,8 @@ KNOWLEDGE_BASE = [
         "id": "sqli-blind",
         "family": "sqli",
         "title": "Blind (time-based) SQL injection",
-        "owasp": "A03:2021 Injection", "cwe": "CWE-89",
+        "owasp": "A03:2021 Injection",
+        "cwe": "CWE-89",
         "source": "OWASP SQL Injection Prevention Cheat Sheet",
         "signs": "sql sleep benchmark waitfor delay pg_sleep time based blind slow response timeout",
         "fix": [
@@ -49,7 +51,8 @@ KNOWLEDGE_BASE = [
         "id": "sqli-login",
         "family": "sqli",
         "title": "SQL injection in the login form (authentication bypass)",
-        "owasp": "A03:2021 Injection", "cwe": "CWE-89",
+        "owasp": "A03:2021 Injection",
+        "cwe": "CWE-89",
         "source": "OWASP SQL Injection Prevention Cheat Sheet; OWASP Authentication Cheat Sheet",
         "signs": "sql login signin email username password form post body quote or comment auth bypass",
         "fix": [
@@ -65,10 +68,10 @@ KNOWLEDGE_BASE = [
         "id": "xss-reflected",
         "family": "xss",
         "title": "Reflected cross-site scripting (XSS)",
-        "owasp": "A03:2021 Injection", "cwe": "CWE-79",
+        "owasp": "A03:2021 Injection",
+        "cwe": "CWE-79",
         "source": "OWASP Cross Site Scripting Prevention Cheat Sheet",
-        "signs": "xss script alert onerror onload img svg iframe javascript search query parameter "
-                 "reflected html tag",
+        "signs": "xss script alert onerror onload img svg iframe javascript search query parameter reflected html tag",
         "fix": [
             "Encode every user value for the place it is written (HTML body, attribute, JavaScript, URL).",
             "Use a template engine or framework that encodes output by default, and do not turn it off.",
@@ -80,7 +83,8 @@ KNOWLEDGE_BASE = [
         "id": "xss-stored",
         "family": "xss",
         "title": "Stored cross-site scripting in user content",
-        "owasp": "A03:2021 Injection", "cwe": "CWE-79",
+        "owasp": "A03:2021 Injection",
+        "cwe": "CWE-79",
         "source": "OWASP Cross Site Scripting Prevention Cheat Sheet",
         "signs": "xss script post body feedback comment review message profile name stored html",
         "fix": [
@@ -95,10 +99,10 @@ KNOWLEDGE_BASE = [
         "id": "traversal-file",
         "family": "traversal",
         "title": "Path traversal / local file inclusion",
-        "owasp": "A01:2021 Broken Access Control", "cwe": "CWE-22",
+        "owasp": "A01:2021 Broken Access Control",
+        "cwe": "CWE-22",
         "source": "OWASP Input Validation Cheat Sheet; OWASP File Upload / path traversal guidance",
-        "signs": "traversal file path page include download dot dot slash etc passwd win ini "
-                 "parameter file name",
+        "signs": "traversal file path page include download dot dot slash etc passwd win ini parameter file name",
         "fix": [
             "Never build a file path from user input; map an allowed name or ID to a fixed file instead.",
             "If a path must come from input, resolve it to its canonical form and check that it is "
@@ -111,7 +115,8 @@ KNOWLEDGE_BASE = [
         "id": "traversal-encoded",
         "family": "traversal",
         "title": "Encoded path traversal (filter bypass)",
-        "owasp": "A01:2021 Broken Access Control", "cwe": "CWE-22",
+        "owasp": "A01:2021 Broken Access Control",
+        "cwe": "CWE-22",
         "source": "OWASP Input Validation Cheat Sheet",
         "signs": "traversal encoded double encoding percent 2e 2f 5c 252e unicode null byte bypass filter",
         "fix": [
@@ -125,10 +130,10 @@ KNOWLEDGE_BASE = [
         "id": "cmdi-os",
         "family": "cmdi",
         "title": "OS command injection",
-        "owasp": "A03:2021 Injection", "cwe": "CWE-78",
+        "owasp": "A03:2021 Injection",
+        "cwe": "CWE-78",
         "source": "OWASP OS Command Injection Defense Cheat Sheet",
-        "signs": "cmdi command exec shell ip host ping semicolon pipe ampersand backtick whoami id cat "
-                 "ls uname",
+        "signs": "cmdi command exec shell ip host ping semicolon pipe ampersand backtick whoami id cat ls uname",
         "fix": [
             "Do not call the system shell with user input; use the language's library function "
             "for the job instead (e.g. a DNS or ping library).",
@@ -141,7 +146,8 @@ KNOWLEDGE_BASE = [
         "id": "cmdi-blind",
         "family": "cmdi",
         "title": "Blind (time-based) command injection",
-        "owasp": "A03:2021 Injection", "cwe": "CWE-78",
+        "owasp": "A03:2021 Injection",
+        "cwe": "CWE-78",
         "source": "OWASP OS Command Injection Defense Cheat Sheet",
         "signs": "cmdi command sleep ping timeout delay slow response blind time based",
         "fix": [
@@ -155,10 +161,11 @@ KNOWLEDGE_BASE = [
         "id": "ssrf-internal",
         "family": "ssrf",
         "title": "Server-side request forgery to an internal address",
-        "owasp": "A10:2021 Server-Side Request Forgery", "cwe": "CWE-918",
+        "owasp": "A10:2021 Server-Side Request Forgery",
+        "cwe": "CWE-918",
         "source": "OWASP Server-Side Request Forgery Prevention Cheat Sheet",
         "signs": "ssrf url link fetch import webhook callback image localhost 127 internal port "
-                 "gopher dict file scheme redirect",
+        "gopher dict file scheme redirect",
         "fix": [
             "Do not fetch a URL the user sends; if the feature needs it, allow only a fixed list of "
             "hosts and schemes (https to named partner domains).",
@@ -172,13 +179,13 @@ KNOWLEDGE_BASE = [
         "id": "ssrf-cloud",
         "family": "ssrf",
         "title": "SSRF to the cloud metadata service",
-        "owasp": "A10:2021 Server-Side Request Forgery", "cwe": "CWE-918",
+        "owasp": "A10:2021 Server-Side Request Forgery",
+        "cwe": "CWE-918",
         "source": "OWASP Server-Side Request Forgery Prevention Cheat Sheet",
         "signs": "ssrf 169 254 metadata latest meta data computemetadata instance cloud credentials iam "
-                 "token aws gcp azure",
+        "token aws gcp azure",
         "fix": [
-            "Refuse link-local addresses (169.254.0.0/16) and metadata host names in any URL the "
-            "server fetches.",
+            "Refuse link-local addresses (169.254.0.0/16) and metadata host names in any URL the server fetches.",
             "Require the token-based metadata service (AWS IMDSv2, GCP Metadata-Flavor header) so a "
             "plain forged GET cannot read it.",
             "Give the server's cloud role the least permissions it needs, and rotate its keys if "
@@ -190,10 +197,10 @@ KNOWLEDGE_BASE = [
         "id": "xxe-entity",
         "family": "xxe",
         "title": "XML external entity (XXE) in an XML upload or API",
-        "owasp": "A05:2021 Security Misconfiguration", "cwe": "CWE-611",
+        "owasp": "A05:2021 Security Misconfiguration",
+        "cwe": "CWE-611",
         "source": "OWASP XML External Entity Prevention Cheat Sheet",
-        "signs": "xxe xml doctype entity system file etc passwd soap upload svg docx post body "
-                 "external dtd",
+        "signs": "xxe xml doctype entity system file etc passwd soap upload svg docx post body external dtd",
         "fix": [
             "Turn off DTDs (DOCTYPE) completely in the XML parser; this blocks XXE and the "
             "entity-expansion denial of service.",
@@ -208,15 +215,14 @@ KNOWLEDGE_BASE = [
         "id": "ssti-template",
         "family": "ssti",
         "title": "Server-side template injection",
-        "owasp": "A03:2021 Injection", "cwe": "CWE-1336",
-        "source": "OWASP Web Security Testing Guide: Testing for Server-side Template Injection "
-                  "(WSTG-INPV-18)",
+        "owasp": "A03:2021 Injection",
+        "cwe": "CWE-1336",
+        "source": "OWASP Web Security Testing Guide: Testing for Server-side Template Injection (WSTG-INPV-18)",
         "signs": "ssti template braces expression 7 7 49 jinja twig freemarker velocity config class "
-                 "globals name message preview email",
+        "globals name message preview email",
         "fix": [
             "Never build a template from user input; pass user input to a fixed template as data.",
-            "If users must write templates, use a logic-less engine (e.g. Mustache) or the engine's "
-            "sandbox mode.",
+            "If users must write templates, use a logic-less engine (e.g. Mustache) or the engine's sandbox mode.",
             "Validate the field (no template delimiters such as {{ }} ${ } <% %> where not needed).",
             "Run the application with the least privileges it needs.",
         ],
@@ -226,16 +232,14 @@ KNOWLEDGE_BASE = [
         "id": "nosql-operator",
         "family": "nosql",
         "title": "NoSQL (MongoDB) operator injection",
-        "owasp": "A03:2021 Injection", "cwe": "CWE-943",
+        "owasp": "A03:2021 Injection",
+        "cwe": "CWE-943",
         "source": "OWASP Web Security Testing Guide: Testing for NoSQL Injection (WSTG-INPV-05.6); "
-                  "OWASP Injection Prevention Cheat Sheet",
-        "signs": "nosql mongodb operator ne gt regex where login username password json object "
-                 "auth bypass",
+        "OWASP Injection Prevention Cheat Sheet",
+        "signs": "nosql mongodb operator ne gt regex where login username password json object auth bypass",
         "fix": [
-            "Check the type of every input: a user name must be a string, not an object such as "
-            "{\"$ne\": 1}.",
-            "Remove or reject keys that start with $ or contain a dot before the query "
-            "(e.g. mongo-sanitize).",
+            "Check the type of every input: a user name must be a string, not an object such as {\"$ne\": 1}.",
+            "Remove or reject keys that start with $ or contain a dot before the query (e.g. mongo-sanitize).",
             "Turn off server-side JavaScript ($where) in the database settings.",
             "Build queries with the driver's query builder and fixed field names.",
         ],
@@ -245,11 +249,11 @@ KNOWLEDGE_BASE = [
         "id": "log4shell-jndi",
         "family": "log4shell",
         "title": "Log4Shell: JNDI lookup in logged input (CVE-2021-44228)",
-        "owasp": "A06:2021 Vulnerable and Outdated Components", "cwe": "CWE-917",
+        "owasp": "A06:2021 Vulnerable and Outdated Components",
+        "cwe": "CWE-917",
         "source": "Apache Log4j Security Vulnerabilities page (CVE-2021-44228); "
-                  "OWASP Vulnerable Dependency Management Cheat Sheet",
-        "signs": "log4shell log4j jndi ldap rmi dns lookup java header user agent env lower upper "
-                 "callback",
+        "OWASP Vulnerable Dependency Management Cheat Sheet",
+        "signs": "log4shell log4j jndi ldap rmi dns lookup java header user agent env lower upper callback",
         "fix": [
             "Upgrade Log4j 2 to 2.17.1 or later (Java 8) on every server and in every bundled library.",
             "Until upgraded, remove the JndiLookup class from the log4j-core jar.",
@@ -262,16 +266,14 @@ KNOWLEDGE_BASE = [
         "id": "ldap-filter",
         "family": "ldap",
         "title": "LDAP injection in a directory search or login",
-        "owasp": "A03:2021 Injection", "cwe": "CWE-90",
+        "owasp": "A03:2021 Injection",
+        "cwe": "CWE-90",
         "source": "OWASP LDAP Injection Prevention Cheat Sheet",
-        "signs": "ldap filter directory uid cn mail objectclass star parenthesis login search user "
-                 "active directory",
+        "signs": "ldap filter directory uid cn mail objectclass star parenthesis login search user active directory",
         "fix": [
-            "Escape user input with the LDAP filter encoding of the framework before it goes into "
-            "a search filter.",
+            "Escape user input with the LDAP filter encoding of the framework before it goes into a search filter.",
             "Validate user names against an allow list of characters (no * ( ) & | ! =).",
-            "Bind with a low-privilege service account; authenticate users by binding as them, "
-            "not by a search filter.",
+            "Bind with a low-privilege service account; authenticate users by binding as them, not by a search filter.",
         ],
     },
     # ---------------------------------------------------------------- XPath injection
@@ -279,14 +281,13 @@ KNOWLEDGE_BASE = [
         "id": "xpath-query",
         "family": "xpath",
         "title": "XPath injection in an XML-backed lookup or login",
-        "owasp": "A03:2021 Injection", "cwe": "CWE-643",
+        "owasp": "A03:2021 Injection",
+        "cwe": "CWE-643",
         "source": "OWASP Web Security Testing Guide: Testing for XPath Injection (WSTG-INPV-09)",
         "signs": "xpath xml count child node name text string length substring quote or login user",
         "fix": [
-            "Use precompiled XPath expressions with variables (parameterised XPath) instead of "
-            "joining strings.",
-            "Validate the input against an allow list; reject quotes and brackets where they are "
-            "not needed.",
+            "Use precompiled XPath expressions with variables (parameterised XPath) instead of joining strings.",
+            "Validate the input against an allow list; reject quotes and brackets where they are not needed.",
             "Return the same generic error for every failed lookup.",
         ],
     },
@@ -295,7 +296,8 @@ KNOWLEDGE_BASE = [
         "id": "bruteforce-account",
         "family": "bruteforce",
         "title": "Password guessing on one account",
-        "owasp": "A07:2021 Identification and Authentication Failures", "cwe": "CWE-307",
+        "owasp": "A07:2021 Identification and Authentication Failures",
+        "cwe": "CWE-307",
         "source": "OWASP Authentication Cheat Sheet; OWASP Credential Stuffing Prevention Cheat Sheet",
         "signs": "bruteforce one account same user many passwords repeated quickly",
         "fix": [
@@ -309,7 +311,8 @@ KNOWLEDGE_BASE = [
         "id": "bruteforce-spray",
         "family": "bruteforce",
         "title": "Password spraying / credential stuffing (many accounts)",
-        "owasp": "A07:2021 Identification and Authentication Failures", "cwe": "CWE-307",
+        "owasp": "A07:2021 Identification and Authentication Failures",
+        "cwe": "CWE-307",
         "source": "OWASP Credential Stuffing Prevention Cheat Sheet",
         "signs": "bruteforce many accounts different users spray common password",
         "fix": [
@@ -323,7 +326,8 @@ KNOWLEDGE_BASE = [
         "id": "bruteforce-slow",
         "family": "bruteforce",
         "title": "Slow password guessing",
-        "owasp": "A07:2021 Identification and Authentication Failures", "cwe": "CWE-307",
+        "owasp": "A07:2021 Identification and Authentication Failures",
+        "cwe": "CWE-307",
         "source": "OWASP Authentication Cheat Sheet",
         "signs": "bruteforce slow spread over time few attempts long gaps between tries",
         "fix": [
@@ -337,10 +341,10 @@ KNOWLEDGE_BASE = [
         "id": "enum-idor",
         "family": "enum",
         "title": "Object ID enumeration (possible IDOR)",
-        "owasp": "A01:2021 Broken Access Control", "cwe": "CWE-639",
+        "owasp": "A01:2021 Broken Access Control",
+        "cwe": "CWE-639",
         "source": "OWASP Insecure Direct Object Reference Prevention Cheat Sheet",
-        "signs": "enum enumeration id numeric sequential many ids one resource basket order user "
-                 "account record api",
+        "signs": "enum enumeration id numeric sequential many ids one resource basket order user account record api",
         "fix": [
             "On every request, check on the server that the logged-in user owns the object asked for.",
             "Use random, hard-to-guess IDs (UUIDs) in URLs instead of counting numbers.",
@@ -352,7 +356,8 @@ KNOWLEDGE_BASE = [
         "id": "scan-files",
         "family": "scan",
         "title": "Probing for exposed sensitive files",
-        "owasp": "A05:2021 Security Misconfiguration", "cwe": "CWE-538",
+        "owasp": "A05:2021 Security Misconfiguration",
+        "cwe": "CWE-538",
         "source": "OWASP Web Security Testing Guide (configuration testing)",
         "signs": "scan probe git env config backup bak old swp htaccess hidden file sensitive",
         "fix": [
@@ -365,13 +370,12 @@ KNOWLEDGE_BASE = [
         "id": "scan-admin",
         "family": "scan",
         "title": "Searching for admin and debug pages",
-        "owasp": "A05:2021 Security Misconfiguration", "cwe": "CWE-200",
+        "owasp": "A05:2021 Security Misconfiguration",
+        "cwe": "CWE-200",
         "source": "OWASP Web Security Testing Guide (configuration testing)",
-        "signs": "scan probe admin administrator manager console phpmyadmin debug status server info "
-                 "panel",
+        "signs": "scan probe admin administrator manager console phpmyadmin debug status server info panel",
         "fix": [
-            "Put admin pages behind authentication and, if possible, allow them only from an "
-            "internal network or VPN.",
+            "Put admin pages behind authentication and, if possible, allow them only from an internal network or VPN.",
             "Remove debug and status pages from production.",
             "Do not reveal software versions in headers or error pages.",
         ],
@@ -380,7 +384,8 @@ KNOWLEDGE_BASE = [
         "id": "scan-dirs",
         "family": "scan",
         "title": "Directory and file guessing (many missing pages)",
-        "owasp": "A05:2021 Security Misconfiguration", "cwe": "CWE-548",
+        "owasp": "A05:2021 Security Misconfiguration",
+        "cwe": "CWE-548",
         "source": "OWASP Web Security Testing Guide (configuration testing)",
         "signs": "scan many not found 404 paths directory guessing listing wordlist",
         "fix": [
@@ -391,5 +396,19 @@ KNOWLEDGE_BASE = [
     },
 ]
 
-FAMILIES = ["sqli", "xss", "traversal", "cmdi", "ssrf", "xxe", "ssti", "nosql", "log4shell", "ldap", "xpath",
-            "bruteforce", "enum", "scan"]
+FAMILIES = [
+    "sqli",
+    "xss",
+    "traversal",
+    "cmdi",
+    "ssrf",
+    "xxe",
+    "ssti",
+    "nosql",
+    "log4shell",
+    "ldap",
+    "xpath",
+    "bruteforce",
+    "enum",
+    "scan",
+]

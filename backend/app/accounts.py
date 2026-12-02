@@ -9,6 +9,7 @@ Both:     POST /code/resend {ticket, purpose}     -> a new code for the same tic
 Account:  POST /api/account/code                  -> e-mails a code for the password change
           POST /api/account/password {...}        -> needs the current password and that code
 """
+
 import os
 import time
 
@@ -16,10 +17,27 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
 from backend.app import mailer
-from backend.app.auth import (ACCOUNT_MAX_FAILURES, ACCOUNT_WINDOW, COOKIE, MAIL_MAX, MAIL_WINDOW, RESEND_SECONDS,
-                              SESSION_SECONDS, account_key, client_address, email_problem, get_auth, is_https,
-                              make_record, masked, normal_email, normal_username, password_problem, require_user,
-                              username_problem)
+from backend.app.auth import (
+    ACCOUNT_MAX_FAILURES,
+    ACCOUNT_WINDOW,
+    COOKIE,
+    MAIL_MAX,
+    MAIL_WINDOW,
+    RESEND_SECONDS,
+    SESSION_SECONDS,
+    account_key,
+    client_address,
+    email_problem,
+    get_auth,
+    is_https,
+    make_record,
+    masked,
+    normal_email,
+    normal_username,
+    password_problem,
+    require_user,
+    username_problem,
+)
 
 # Open sign-up by default: an account works as soon as its e-mail is confirmed. Set
 # AAI_SIGNUP_APPROVAL=1 to make new accounts wait until someone runs:
@@ -30,7 +48,7 @@ router = APIRouter()
 NOT_READY = "No account yet. Create one on the sign-up page."
 
 
-UNCONFIRMED_SECONDS = 24 * 3600     # a sign-up that never confirmed its e-mail frees its name after a day
+UNCONFIRMED_SECONDS = 24 * 3600  # a sign-up that never confirmed its e-mail frees its name after a day
 
 
 class SignUp(BaseModel):
@@ -40,7 +58,7 @@ class SignUp(BaseModel):
 
 
 class Credentials(BaseModel):
-    login: str = Field(max_length=254)      # user name or e-mail
+    login: str = Field(max_length=254)  # user name or e-mail
     password: str = Field(max_length=512)
 
 
@@ -89,8 +107,11 @@ def _mail_allowed(email):
     """Refuse with 429 when this address already got MAIL_MAX e-mails in the last hour."""
     wait = get_auth().retry_after(f"mail:{email}", limit=MAIL_MAX, window=MAIL_WINDOW)
     if wait:
-        raise HTTPException(429, f"Too many e-mails were sent to this address. Try again in {(wait + 59) // 60} minutes.",
-                            headers={"Retry-After": str(wait)})
+        raise HTTPException(
+            429,
+            f"Too many e-mails were sent to this address. Try again in {(wait + 59) // 60} minutes.",
+            headers={"Retry-After": str(wait)},
+        )
 
 
 def _send(email, code, purpose):
@@ -124,7 +145,7 @@ def signup(body: SignUp, request: Request):
     problem = username_problem(name) or email_problem(email) or password_problem(body.password, name, email)
     if problem:
         raise HTTPException(400, problem)
-    auth.record_failure(client)          # every sign-up counts, so nobody can create accounts in bulk
+    auth.record_failure(client)  # every sign-up counts, so nobody can create accounts in bulk
     auth.store.delete_unconfirmed(time.time() - UNCONFIRMED_SECONDS)
     user = auth.store.user_by_email(email)
     confirmed = user is not None and bool(user["totp_confirmed"])
@@ -135,15 +156,15 @@ def signup(body: SignUp, request: Request):
     if confirmed:
         # The address already has an account. Answer exactly as for a new one (so nobody can test
         # which addresses have accounts here) and tell the owner by e-mail instead.
-        make_record(body.password)               # same time cost as a real sign-up
+        make_record(body.password)  # same time cost as a real sign-up
         ticket, _ = auth.start_ticket(None, "verify", decoy_email=email)
         _send(email, None, "exists")
         return {"ticket": ticket, "sent_to": masked(email)}
     if user is None:
         uid = auth.store.add_user(name, make_record(body.password), email=email)
-        if uid is None:                  # taken a moment ago by another sign-up
+        if uid is None:  # taken a moment ago by another sign-up
             raise HTTPException(409, "This user name or e-mail is taken. Choose another one.")
-    else:                                # signed up before but never confirmed: start again
+    else:  # signed up before but never confirmed: start again
         uid = user["id"]
         auth.store.update_user(uid, username=name, password=make_record(body.password))
         auth.end_tickets_of(uid, "verify")
@@ -157,14 +178,19 @@ def signup_verify(body: Code, request: Request):
     auth = get_auth()
     client = _limited(request)
     user = auth.ticket_user(body.ticket, "verify")
-    _code_result(auth.check_ticket_code(body.ticket, "verify", body.code), client,
-                 "This code has expired. Start the sign-up again.")
+    _code_result(
+        auth.check_ticket_code(body.ticket, "verify", body.code),
+        client,
+        "This code has expired. Start the sign-up again.",
+    )
     if user is None:
         raise HTTPException(401, "This code has expired. Start the sign-up again.")
     if SIGNUP_NEEDS_APPROVAL:
         auth.store.update_user(user["id"], totp_confirmed=1)
-        return {"status": "pending",
-                "message": "Your e-mail is confirmed. You can log in after the project team approves the account."}
+        return {
+            "status": "pending",
+            "message": "Your e-mail is confirmed. You can log in after the project team approves the account.",
+        }
     auth.store.update_user(user["id"], totp_confirmed=1, status="active")
     return {"status": "active", "message": "Your e-mail is confirmed. You can log in now."}
 
@@ -201,14 +227,25 @@ def login_code(body: Code, request: Request, response: Response):
     user = auth.ticket_user(body.ticket, "login")
     account = f"account:{user['id']}" if user else None
     client = _limited(request, account)
-    _code_result(auth.check_ticket_code(body.ticket, "login", body.code), client,
-                 "The login has expired. Enter your password again.", account)
+    _code_result(
+        auth.check_ticket_code(body.ticket, "login", body.code),
+        client,
+        "The login has expired. Enter your password again.",
+        account,
+    )
     if user is None or user["status"] != "active":
         raise HTTPException(401, "The login has expired. Enter your password again.")
     auth.clear_failures(client)
     auth.store.update_user(user["id"], last_login=time.time())
-    response.set_cookie(COOKIE, auth.start_session(user["id"]), max_age=SESSION_SECONDS, httponly=True,
-                        samesite="strict", secure=is_https(request), path="/")
+    response.set_cookie(
+        COOKIE,
+        auth.start_session(user["id"]),
+        max_age=SESSION_SECONDS,
+        httponly=True,
+        samesite="strict",
+        secure=is_https(request),
+        path="/",
+    )
 
 
 @router.post("/code/resend")
@@ -219,9 +256,12 @@ def resend_code(body: Resend, request: Request):
     if user is None:
         raise HTTPException(401, "This code has expired. Start again.")
     if code is None:
-        raise HTTPException(429, f"Wait {RESEND_SECONDS} seconds before asking for a new code.",
-                            headers={"Retry-After": str(RESEND_SECONDS)})
-    if user.get("decoy"):                       # an address that already has an account: no code exists
+        raise HTTPException(
+            429,
+            f"Wait {RESEND_SECONDS} seconds before asking for a new code.",
+            headers={"Retry-After": str(RESEND_SECONDS)},
+        )
+    if user.get("decoy"):  # an address that already has an account: no code exists
         _mail_allowed(user["email"])
         return {"sent_to": masked(user["email"])}
     _send(user["email"], code, body.purpose)
@@ -237,7 +277,12 @@ def logout(request: Request, response: Response):
 @router.get("/me")
 def me(user=Depends(require_user)):
     u = get_auth().store.user_by_id(user["id"])
-    return {"username": u["username"], "email": u["email"], "created_at": u["created_at"], "last_login": u["last_login"]}
+    return {
+        "username": u["username"],
+        "email": u["email"],
+        "created_at": u["created_at"],
+        "last_login": u["last_login"],
+    }
 
 
 # ------------------------------------------------------------------ password change
@@ -254,8 +299,11 @@ def account_code(request: Request, user=Depends(require_user)):
         u, code = auth.resend(old, "change")
         if u is not None:
             if code is None:
-                raise HTTPException(429, f"Wait {RESEND_SECONDS} seconds before asking for a new code.",
-                                    headers={"Retry-After": str(RESEND_SECONDS)})
+                raise HTTPException(
+                    429,
+                    f"Wait {RESEND_SECONDS} seconds before asking for a new code.",
+                    headers={"Retry-After": str(RESEND_SECONDS)},
+                )
             _send(user["email"], code, "change")
             return {"sent_to": masked(user["email"])}
     ticket, code = auth.start_ticket(user["id"], "change")
@@ -283,14 +331,18 @@ def change_password(body: PasswordChange, request: Request, response: Response, 
         if result == "expired":
             _change_tickets.pop(user["id"], None)
         # 400, not 401: a 401 would send the page to the login screen.
-        raise HTTPException(400, "The code has expired. Send a new code." if result == "expired"
-                            else "That code is not right. Use the newest code we sent.")
+        raise HTTPException(
+            400,
+            "The code has expired. Send a new code."
+            if result == "expired"
+            else "That code is not right. Use the newest code we sent.",
+        )
     _change_tickets.pop(user["id"], None)
     auth.store.update_user(user["id"], password=make_record(body.new_password))
     auth.end_sessions_of(user["id"])
     response.delete_cookie(COOKIE, path="/")
     if user.get("email"):
         try:
-            _send(user["email"], None, "changed")    # tell the owner, in case it was not them
+            _send(user["email"], None, "changed")  # tell the owner, in case it was not them
         except HTTPException:
-            pass                                     # the change itself is done; the notice is a courtesy
+            pass  # the change itself is done; the notice is a courtesy

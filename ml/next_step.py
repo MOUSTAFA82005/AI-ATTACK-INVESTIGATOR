@@ -16,6 +16,7 @@ The chain is trained on our generated campaigns (python -m ml.train_next_step),
 so it learns the scenarios we wrote, not real attackers. That is said in the report.
 See notebooks/11_next_step.ipynb.
 """
+
 import itertools
 import json
 
@@ -41,14 +42,17 @@ def session_steps(req):
     for requests the detector flagged). Returns {session: [steps in order]} for every
     session with at least one step.
     """
-    flagged = req[(req["pred"] == 1) | (req["session_attack"] == 1)].sort_values(["session", "timestamp"],
-                                                                                  kind="stable")
+    flagged = req[(req["pred"] == 1) | (req["session_attack"] == 1)].sort_values(
+        ["session", "timestamp"], kind="stable"
+    )
     # v9: a payload request that the behaviour model puts inside a scan is part of that scan.
     # Scanners (nikto) fire sqli, xss, cmdi and traversal probes in one burst; read one by one
     # they became 100+ alternating "steps" on a real log (AIT), which is the tool's own order,
     # not the attacker's decisions.
-    act = ["scan" if b == "scan" else t if p == 1 else _BEHAVIOUR_STEP.get(b, "")
-           for p, b, t in zip(flagged["pred"], flagged["behaviour"], flagged["type_pred"])]
+    act = [
+        "scan" if b == "scan" else t if p == 1 else _BEHAVIOUR_STEP.get(b, "")
+        for p, b, t in zip(flagged["pred"], flagged["behaviour"], flagged["type_pred"])
+    ]
     flagged = flagged.assign(_act=act)
     out = {}
     for session, g in flagged.groupby("session", sort=False):
@@ -60,7 +64,7 @@ def session_steps(req):
 
 class NextStepModel:
     def __init__(self, transitions):
-        self.transitions = transitions          # DataFrame: rows = current step, columns = next step
+        self.transitions = transitions  # DataFrame: rows = current step, columns = next step
 
     @classmethod
     def fit(cls, sequences, alpha=1.0):
@@ -69,7 +73,7 @@ class NextStepModel:
             for a, b in zip(seq, seq[1:]):
                 if a in STEPS and b in STEPS and a != b:
                     counts.loc[a, b] += 1
-        for s in STEPS:                         # merged sequences never repeat a step
+        for s in STEPS:  # merged sequences never repeat a step
             counts.loc[s, s] = 0
         return cls(counts.div(counts.sum(axis=1), axis=0))
 
@@ -90,8 +94,9 @@ class NextStepModel:
 
     def save(self, path=NEXT_STEP_PATH):
         path.parent.mkdir(exist_ok=True)
-        path.write_text(json.dumps({"steps": STEPS, "transitions": self.transitions.round(6).to_dict("index")},
-                                   indent=1))
+        path.write_text(
+            json.dumps({"steps": STEPS, "transitions": self.transitions.round(6).to_dict("index")}, indent=1)
+        )
 
     @classmethod
     def load(cls, path=NEXT_STEP_PATH):
@@ -107,5 +112,6 @@ def add_next_steps(req, sessions, model, k=3):
     sessions = sessions.copy()
     sessions["steps"] = sessions["session"].map(steps).apply(lambda s: s if isinstance(s, list) else [])
     sessions["next_steps"] = sessions["steps"].apply(
-        lambda s: model.predict(s[-1], k) if (model is not None and s) else [])
+        lambda s: model.predict(s[-1], k) if (model is not None and s) else []
+    )
     return sessions
