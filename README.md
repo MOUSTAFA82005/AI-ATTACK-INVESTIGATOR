@@ -368,6 +368,7 @@ ml/            Features, models and their training scripts
 eval/          Evaluation scripts: rules baseline, preregistered tests, development checks (index in eval/README.md)
 results/       Preregistrations, hashes and results of every frozen version (final_v8 to final_v12)
 lab/           Docker lab (vulnerable apps behind Nginx) and the traffic generator
+notebooks/models/  One notebook per final model (M1 detector to M9 SHAP): algorithm, chart, evaluation, sealed result
 notebooks/     Earlier experiments (CSIC baseline, model comparison, SHAP, ...)
 tests/         pytest suite
 deploy/        Pinned requirements for the hosted demo, e-mail settings template
