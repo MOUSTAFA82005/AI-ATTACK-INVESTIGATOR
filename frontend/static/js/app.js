@@ -232,7 +232,7 @@
         el("rect", { x: 9, y: 6, width: 26, height: 32, rx: 4, fill: "none", stroke: "currentColor", "stroke-width": 2, opacity: ".5" }),
         el("path", { d: "M22 28V16m-5 5 5-5 5 5", fill: "none", stroke: "currentColor", "stroke-width": 2.2, "stroke-linecap": "round", "stroke-linejoin": "round" })),
       el("h2", {}, "Drop an access log here"),
-      el("p", {}, "or click to choose one. Nginx or Apache combined, JSON lines, IIS or W3C, up to 50 MB."),
+      el("p", {}, "or click to choose one. Nginx or Apache combined, JSON lines, IIS or W3C."),
       el("p", {}, "A saved result (.json) opens without running the models again."),
       fileLine, input);
     const go = el("button", { class: "btn btn-primary btn-wide", type: "button", disabled: true }, "Investigate");
@@ -305,8 +305,23 @@
       } finally { clearInterval(timer); }
     });
 
+    const planLine = el("p", { class: "plan-line", hidden: true });
+    call("/api/plan").then((p) => {
+      // The tightest window decides how many logs are left right now (like an AI assistant's usage limit).
+      const ws = (p.usage && p.usage.windows) || [];
+      if (!ws.length) return;                         // an older server without usage windows: no hint
+      const tight = ws.reduce((a, w) => (w.limit - w.used < a.limit - a.used ? w : a), ws[0]);
+      const left = Math.max(0, tight.limit - tight.used);
+      const text = left > 0
+        ? ` ${left} log${left === 1 ? "" : "s"} left (${tight.limit} per ${tight.label}) · files up to ${p.max_upload_mb} MB`
+        : ` limit reached: ${tight.limit} logs per ${tight.label}. Next log in ${tight.frees_in}`;
+      planLine.replaceChildren(el("span", { class: `badge plan-${p.plan}` }, `${p.name} plan`), text);
+      if (left === 0 && p.plan === "free") planLine.append(" · ", el("a", { href: "#/account" }, "Upgrade"));
+      planLine.hidden = false;
+    }).catch(() => { /* the plan line is only a hint */ });
+
     put(el("div", { class: "upload" }, drop,
-      el("section", { class: "panel run" }, el("h2", {}, "Detection mode"), modes, go, scanBox, steps, msg,
+      el("section", { class: "panel run" }, el("h2", {}, "Detection mode"), modes, planLine, go, scanBox, steps, msg,
         el("p", { class: "note" }, "Paths, passwords, tokens and e-mails are masked before results are saved. Results are visible to your account only."))));
   }
 
@@ -929,7 +944,9 @@
       } catch (err) { msg.className = "notice error"; msg.textContent = err.message; msg.hidden = false; btn.disabled = false; }
       finally { code.otpReset(); }
     });
+    // The plan across the top; under it, account and trusted addresses (left) next to the password form (right).
     put(el("div", { class: "account" },
+      planPanel(),
       el("div", { class: "account-col" },
       el("section", { class: "panel" }, el("div", { class: "panel-head" }, el("h2", {}, "Your account")),
         el("dl", { class: "facts" },
@@ -941,6 +958,39 @@
         el("p", { class: "note", style: "margin-top:18px" }, "Every login needs your password and a code sent to this e-mail.")),
       trustedPanel()),
       el("section", { class: "panel password-panel" }, el("div", { class: "panel-head" }, el("h2", {}, "Change password")), form)));
+  }
+
+  // The account's plan (Free / Pro / Partner, backend/app/plans.py) and how much of it is used this month.
+  function planPanel() {
+    const body = el("div", { class: "plan-body" }, el("p", { class: "muted small" }, "Loading…"));
+    const bar = (used, limit, note) => {
+      const pct = Math.min(100, Math.round((used / limit) * 100));
+      const fill = el("div", { class: `usage-fill${pct >= 100 ? " full" : ""}` });
+      fill.style.width = `${Math.max(pct, 2)}%`;      // set through the DOM: the CSP blocks inline style attributes
+      return el("div", { class: "usage" },
+        el("div", { class: "usage-top" }, el("span", {}, `${num(used)} of ${num(limit)}`), note ? el("span", { class: "muted small" }, note) : ""),
+        el("div", { class: "usage-track" }, fill));
+    };
+    const resets = (w) => (w.used ? (w.used >= w.limit ? `next log in ${w.frees_in}` : `frees up in ${w.frees_in}`) : "");
+    call("/api/plan").then((p) => {
+      const ws = (p.usage && p.usage.windows) || [];
+      if (ws.length < 2) throw new Error("The server is running an older version. Restart it to see your plan.");
+      const [session, week] = ws;
+      body.replaceChildren(
+        el("div", { class: "plan-head" }, el("span", { class: `badge plan-${p.plan}` }, `${p.name} plan`), el("span", { class: "muted small" }, `${p.for} · ${p.price}`)),
+        el("dl", { class: "facts" },
+          el("dt", {}, "Logs in the last 5 hours"), el("dd", {}, bar(session.used, session.limit, resets(session))),
+          el("dt", {}, "Logs in the last 7 days"), el("dd", {}, bar(week.used, week.limit, resets(week))),
+          el("dt", {}, "Saved investigations"), el("dd", {}, bar(p.usage.saved, p.max_saved)),
+          el("dt", {}, "Largest log"), el("dd", {}, `${p.max_upload_mb} MB`)),
+        el("div", { class: "plan-includes" },
+          el("div", {},
+            el("p", { class: "plan-includes-title" }, "What you get"),
+            el("ul", { class: "plan-features" }, p.features.map((f) => el("li", {}, f)))),
+          el("a", { class: "plan-all", href: "/#pricing" }, "See all plans \u2192")),
+        p.plan === "free" ? el("p", { class: "note" }, "Need more? Pro has 6x the logs, up to 50 MB each.") : "");
+    }).catch((err) => { body.replaceChildren(el("div", { class: "notice error" }, err.message)); });
+    return el("section", { class: "panel plan-panel" }, el("div", { class: "panel-head" }, el("h2", {}, "Your plan")), body);
   }
 
   // Addresses this account trusts (office NAT, own proxy, monitoring). Their visitors are still scored and

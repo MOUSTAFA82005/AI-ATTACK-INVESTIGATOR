@@ -126,4 +126,4 @@ from the `v12.0-final-test` release, then:
 
 Open http://127.0.0.1:8000, log in, **New investigation**, upload a log.
 
-Tests: `python -m pytest -q` → 327 passed.
+Tests: `python -m pytest -q` → 349 passed.
