@@ -282,6 +282,7 @@ def me(user=Depends(require_user)):
         "email": u["email"],
         "created_at": u["created_at"],
         "last_login": u["last_login"],
+        "plan": u.get("plan") or "free",
     }
 
 

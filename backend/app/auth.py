@@ -455,6 +455,9 @@ def main(argv=None):
     p = sub.add_parser("set-email", help="change the e-mail address of an account")
     p.add_argument("account", help="user name or e-mail")
     p.add_argument("email")
+    p = sub.add_parser("set-plan", help="change the plan of an account (free, pro or partner)")
+    p.add_argument("account", help="user name or e-mail")
+    p.add_argument("plan", choices=["free", "pro", "partner"])
     p = sub.add_parser("rename", help="change the user name of an account")
     p.add_argument("account", help="user name or e-mail")
     p.add_argument("username")
@@ -483,7 +486,8 @@ def main(argv=None):
         for u in store.users():
             mail = "e-mail confirmed" if u["totp_confirmed"] else "e-mail not confirmed"
             print(
-                f"{u['username']:<24} {u['email'] or '-':<36} {u['status']:<9} {mail:<21} {u['investigations']} investigations"
+                f"{u['username']:<24} {u['email'] or '-':<36} {u['status']:<9} {u.get('plan') or 'free':<8} {mail:<21} "
+                f"{u['investigations']} investigations"
             )
         return 0
 
@@ -499,6 +503,10 @@ def main(argv=None):
             return 1
         store.update_user(user["id"], email=email, totp_confirmed=1)
         print(f"'{user['username']}' now gets its codes at {email}.")
+        return 0
+    if args.cmd == "set-plan":
+        store.update_user(user["id"], plan=args.plan)
+        print(f"'{user['username']}' is now on the {args.plan} plan.")
         return 0
     if args.cmd == "rename":
         name = normal_username(args.username)

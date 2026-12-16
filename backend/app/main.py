@@ -42,7 +42,7 @@ from ml.explain import reasons  # noqa: E402
 from ml.probes import PROBE_REASON, probe_rows  # noqa: E402
 from backend.app.privacy import mask_path, mask_secrets  # noqa: E402
 from backend.app.auth import bootstrap_from_env, get_auth, is_https, require_user  # noqa: E402
-from backend.app import accounts, campaigns, history, trusted  # noqa: E402
+from backend.app import accounts, campaigns, history, plans, trusted  # noqa: E402
 
 # The API description pages (/docs, /redoc, /openapi.json) are off: they map every endpoint
 # for a stranger. Set AAI_API_DOCS=1 on your own laptop to see them.
@@ -103,6 +103,7 @@ async def not_found_page(request: Request, exc: StarletteHTTPException):
 app.include_router(accounts.router)
 app.include_router(history.router)
 app.include_router(trusted.router)
+app.include_router(plans.router)
 
 SECURITY_HEADERS = {
     # Only this server's own files: no inline scripts, no other sites, no framing.
@@ -197,8 +198,8 @@ async def _run(user, work, *args):
         jobs.end(user["id"])
 
 
-async def _read_upload(file: UploadFile):
-    """Checks the model and the file size; returns the raw bytes."""
+async def _read_upload(file: UploadFile, user=None):
+    """Checks the model, the plan's monthly logs and the file size; returns the raw bytes."""
     if detector is None:
         raise HTTPException(
             503,
@@ -206,15 +207,39 @@ async def _read_upload(file: UploadFile):
             "(python -m ml.train_detector, or get it from Safi) and restart the server.",
         )
 
-    # Read at most MAX_UPLOAD_BYTES + 1, so a huge file is never fully loaded into memory.
-    raw = await file.read(MAX_UPLOAD_BYTES + 1)
-    if len(raw) > MAX_UPLOAD_BYTES:
+    limit_bytes, limit_mb = MAX_UPLOAD_BYTES, MAX_UPLOAD_MB
+    if user is not None:
+        store = get_auth().store
+        plans.check_can_upload(store, user)
+        plan_mb = plans.upload_limit_mb(user, MAX_UPLOAD_MB)
+        if plan_mb < MAX_UPLOAD_MB:
+            limit_bytes, limit_mb = min(plan_mb * 1024 * 1024, MAX_UPLOAD_BYTES), plan_mb
+    # Read at most limit + 1 bytes, so a huge file is never fully loaded into memory.
+    raw = await file.read(limit_bytes + 1)
+    if len(raw) > limit_bytes:
+        more = f" Your {plans.PLANS[plans.account_plan(user)]['name']} plan allows {limit_mb} MB. {plans.UPGRADE}" if limit_mb < MAX_UPLOAD_MB else ""
         raise HTTPException(
-            413, f"File is larger than {MAX_UPLOAD_MB} MB. Upload a smaller log or split it into parts."
+            413, f"File is larger than {limit_mb} MB. Upload a smaller log or split it into parts.{more}"
         )
     if not raw.strip():
         raise HTTPException(400, "The file is empty. Upload an access log that contains at least one line.")
     return raw
+
+
+async def _counted(user, work):
+    """Runs `work` (an awaitable) as one use of the plan: the use is counted before the analysis starts
+    (check and count in one step, plans.reserve_use) and given back if the analysis fails."""
+    store = get_auth().store
+    try:
+        use_id = plans.reserve_use(store, user)
+    except BaseException:
+        work.close()  # never started: close it so Python does not warn about an un-awaited coroutine
+        raise
+    try:
+        return await work
+    except BaseException:
+        store.remove_use(use_id)
+        raise
 
 
 def _predict(raw, threshold=MODES["sensitive"]):
@@ -273,8 +298,8 @@ async def analyze(file: UploadFile = File(...), mode: str = Query("sensitive"), 
 
     mode: "sensitive" (default, threshold 0.7) or "quiet" (0.8: fewer false alarms, misses more)."""
     threshold = _threshold(mode)
-    raw = await _read_upload(file)
-    rows, skipped, fmt = await _run(user, _predict, raw, threshold)
+    raw = await _read_upload(file, user)
+    rows, skipped, fmt = await _counted(user, _run(user, _predict, raw, threshold))
 
     # Mask AFTER the model has seen the original text, so detection does not change.
     for r in rows:
@@ -347,11 +372,13 @@ async def investigate(
     mode: "sensitive" (default, threshold 0.7) or "quiet" (0.8), as in /analyze."""
     threshold = _threshold(mode)
     store = get_auth().store
-    if save and store.count_investigations(user["id"]) >= MAX_SAVED:
-        raise HTTPException(409, f"You have {MAX_SAVED} saved investigations. Delete some old ones first.")
+    max_saved = plans.saved_limit(user, MAX_SAVED)
+    if save and store.count_investigations(user["id"]) >= max_saved:
+        extra = f" Your {plans.PLANS[plans.account_plan(user)]['name']} plan keeps {max_saved}; {plans.UPGRADE}" if max_saved < MAX_SAVED else ""
+        raise HTTPException(409, f"You have {max_saved} saved investigations. Delete some old ones first.{extra}")
     started = time.monotonic()
-    raw = await _read_upload(file)
-    result = await _run(user, _investigate, raw, threshold, _filename(file.filename), mode)
+    raw = await _read_upload(file, user)
+    result = await _counted(user, _run(user, _investigate, raw, threshold, _filename(file.filename), mode))
     # After the analysis, so detection (and the sealed-test path, _investigate) is unchanged.
     trusted.apply_trusted(result, trusted.networks(store.trusted(user["id"])))
     await _run(user, campaigns.find_campaigns, result, raw)  # report only: never changes a verdict

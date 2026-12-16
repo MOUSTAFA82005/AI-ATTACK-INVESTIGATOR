@@ -41,6 +41,12 @@ CREATE TABLE IF NOT EXISTS investigations (
     result     BLOB NOT NULL               -- zlib(JSON) of the full masked result
 );
 CREATE INDEX IF NOT EXISTS inv_user ON investigations(user_id, created_at);
+CREATE TABLE IF NOT EXISTS usage (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    at         REAL NOT NULL               -- one row per analysed log (/investigate or /analyze), for plan limits
+);
+CREATE INDEX IF NOT EXISTS usage_user ON usage(user_id, at);
 CREATE TABLE IF NOT EXISTS trusted_addresses (
     id         INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -69,6 +75,11 @@ class Store:
                 self._db.execute("ALTER TABLE users ADD COLUMN email TEXT")
                 self._db.execute("UPDATE users SET email = lower(username) WHERE username LIKE '%_@_%'")
         self._db.execute(EMAIL_INDEX)
+        # Plans came later: accounts made before them keep working without limits (Pro); new ones start on Free.
+        if "plan" not in [r[1] for r in self._db.execute("PRAGMA table_info(users)")]:
+            with self._db:
+                self._db.execute("ALTER TABLE users ADD COLUMN plan TEXT NOT NULL DEFAULT 'free'")
+                self._db.execute("UPDATE users SET plan = 'pro'")
         self._lock = threading.Lock()
 
     def _q(self, sql, args=(), one=False):
@@ -123,14 +134,14 @@ class Store:
 
     def users(self):
         rows = self._q(
-            "SELECT u.id, u.username, u.email, u.status, u.totp_confirmed, u.created_at, u.last_login, "
+            "SELECT u.id, u.username, u.email, u.status, u.plan, u.totp_confirmed, u.created_at, u.last_login, "
             "(SELECT COUNT(*) FROM investigations i WHERE i.user_id = u.id) AS investigations "
             "FROM users u ORDER BY u.status = 'pending' DESC, u.created_at"
         )
         return [dict(r) for r in rows]
 
     def update_user(self, user_id, **fields):
-        allowed = {"username", "email", "status", "last_login", "totp_secret", "totp_confirmed", "totp_last_step"}
+        allowed = {"username", "email", "status", "plan", "last_login", "totp_secret", "totp_confirmed", "totp_last_step"}
         sets = {k: v for k, v in fields.items() if k in allowed}
         if "password" in fields:
             sets["password"] = json.dumps(fields["password"])
@@ -180,6 +191,27 @@ class Store:
             return self._db.execute(
                 "DELETE FROM investigations WHERE id = ? AND user_id = ?", (inv_id, user_id)
             ).rowcount
+
+    # ------------------------------------------------------------------ plan usage
+    USAGE_KEEP = 8 * 86400  # longest usage window (7 days) plus a day; older rows count for nothing
+
+    def record_use(self, user_id, at=None):
+        """Counts one analysed log; returns its id (so a failed analysis can give it back). Drops this
+        account's rows that no window counts any more, so the table never grows without end."""
+        at = at if at is not None else time.time()
+        with self._lock, self._db:
+            self._db.execute("DELETE FROM usage WHERE user_id = ? AND at < ?", (user_id, time.time() - self.USAGE_KEEP))
+            return self._db.execute("INSERT INTO usage (user_id, at) VALUES (?, ?)", (user_id, at)).lastrowid
+
+    def remove_use(self, use_id):
+        self._exec("DELETE FROM usage WHERE id = ?", (use_id,))
+
+    def uses_since(self, user_id, since):
+        return self._q("SELECT COUNT(*) AS n FROM usage WHERE user_id = ? AND at >= ?", (user_id, since), one=True)["n"]
+
+    def oldest_use_since(self, user_id, since):
+        """Time of the oldest use at or after `since` (None if there is none): a usage window frees up from there."""
+        return self._q("SELECT MIN(at) AS t FROM usage WHERE user_id = ? AND at >= ?", (user_id, since), one=True)["t"]
 
     # ------------------------------------------------------------------ trusted addresses
     # Addresses an account trusts (an office NAT, its own proxy, a monitoring service). Visitors from them are

@@ -123,6 +123,12 @@ python -m backend.app.auth --help    # create, list, approve, disable, enable, r
 
 Set `AAI_SIGNUP_APPROVAL=1` if new accounts must be approved: `python -m backend.app.auth approve <email>`.
 
+Every account has a **plan** (see **Plans** below). New accounts start on Free; accounts made before plans existed become Pro. Change a plan with:
+
+```powershell
+python -m backend.app.auth set-plan <user name or e-mail> pro      # free, pro or partner
+```
+
 ### 5. The lab (only for producing new training or test traffic)
 
 ```powershell
@@ -165,6 +171,18 @@ The site has these pages:
 - **Account:** password change, and **Trusted addresses** (your own IPs or networks, such as an office NAT or your proxy). Visitors from them are still scored and shown but never blocked or rate-limited; detection itself does not change (`backend/app/trusted.py`).
 
 A result can be saved as JSON and opened again later.
+
+**Plans** (`backend/app/plans.py`). The business model of the report, enforced by the server. A plan is changed with the command above. Every plan runs the same models with the same thresholds; plans only limit how much an account uploads and keeps.
+
+Every plan has usage limits, Pro included. They work like the usage limits of AI assistants: two rolling windows, a number of logs in any 5 hours and in any 7 days. A log stops counting 5 hours (or 7 days) after it was analysed, so uses come back over time, and the app says when the next one frees up.
+
+| Plan | Price | Logs per 5 hours | Logs per 7 days | Largest log | Saved investigations |
+|---|---|---|---|---|---|
+| Free | $0 a month | 5 | 20 | 5 MB | 10 |
+| Pro | $20 a month | 30 | 150 | 50 MB | 500 |
+| Partner | $100 a month | 100 | 500 | 50 MB | 500 (self-hosted; more sites and an API are planned) |
+
+The landing page has a Pricing section, the Account page shows the plan and the use of both windows, and an upload over a limit is refused with a clear message (429 with the wait, 413 or 409).
 
 Security of the site itself:
 
@@ -384,12 +402,13 @@ data/, models/, config/, var/   Local only (datasets, model files, settings, acc
 python -m pytest tests
 ```
 
-There are 327 tests (326 pass and 1 is skipped). They cover:
+There are 349 tests, and all of them pass. They cover:
 
 - the parser on every format;
 - the features and every model step;
 - the API;
 - accounts, codes, sessions and rate limits;
+- plans and their limits;
 - the security headers;
 - the masking of secrets.
 

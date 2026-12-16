@@ -341,3 +341,20 @@ main > section:not(.hero):not(.marquee):not(.stats) { margin-top: 140px; }
 .hero-falcon .f-body { opacity: .15; }
 .hero-falcon .f-glow { opacity: .9; }
 @media (max-width: 640px) { .hero-falcon { display: none; } }
+
+/* ------------------------------------------------------------ pricing */
+.plans { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; align-items: stretch; }
+.plan { position: relative; padding: 28px; display: flex; flex-direction: column; gap: 10px; transition: transform .4s var(--ease); }
+.plan:hover { transform: translateY(-4px); }
+.plan h3 { font-size: 24px; }
+.plan-for { color: var(--muted); font-size: 15px; }
+.plan-price { font: 600 15px/1.2 var(--mono); letter-spacing: .02em; margin: 6px 0 4px; }
+.plan-price strong { font-size: 30px; font-weight: 700; margin-right: 2px; }
+.plan ul { list-style: none; margin: 6px 0 18px; padding: 0; display: grid; gap: 10px; flex: 1; }
+.plan li { display: flex; gap: 10px; align-items: baseline; color: var(--muted); font-size: 15px; }
+.plan li::before { content: ""; width: 8px; height: 8px; border-radius: 3px; background: var(--grad); flex: none; transform: translateY(-1px); }
+.plan .btn { justify-content: center; }
+.plan-best { border-color: rgba(143, 155, 255, .55); box-shadow: 0 0 0 1px rgba(143, 155, 255, .25), 0 24px 60px -20px rgba(143, 155, 255, .45); }
+.plan-tag { position: absolute; top: 18px; right: 18px; font: 600 11.5px/1 var(--mono); letter-spacing: .12em; text-transform: uppercase;
+  padding: 7px 10px; border-radius: 999px; background: var(--grad); color: #0b0b14; }
+@media (max-width: 900px) { .plans { grid-template-columns: minmax(0, 1fr); } }
