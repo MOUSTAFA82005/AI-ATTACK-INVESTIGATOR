@@ -1,0 +1,110 @@
+# Deploy TALON INVESTIGATOR on a VPS (closed beta)
+
+One small Linux server runs three containers (see `docker-compose.yml`):
+
+| Service | What it does |
+|---|---|
+| `app` | The FastAPI site + the six v12 models (downloaded from the release and checked by SHA-256 at build time). One worker on purpose: logins and limits live in memory. |
+| `caddy` | Public ports 80/443. Gets and renews the HTTPS certificate for your domain by itself, forwards to `app`. |
+| `backup` | Copies the SQLite database every night at 02:30 UTC (and once at start) into `deploy/vps/backups/`, keeps 14 days. |
+
+The database is a Docker volume (`talon_data`). It survives restarts and rebuilds.
+
+## What you need first
+
+1. **A server**: Ubuntu 24.04, 2 vCPU / 4 GB RAM is enough for the beta (Hetzner CX23, or CPX22 if CX is not orderable). Add your SSH key when you create it.
+2. **A domain** (for example `talon-investigator.com`) with an **A record** pointing to the server's IPv4 address. Caddy cannot get a certificate without it.
+3. **Resend** (resend.com, free tier = 3,000 mails/month): add your domain, add the DNS records Resend shows (SPF/DKIM), wait for "Verified", then create an API key (`re_...`).
+
+## 1. Prepare the server (once)
+
+```bash
+ssh root@SERVER_IP
+apt update && apt -y upgrade
+curl -fsSL https://get.docker.com | sh          # Docker + compose plugin
+ufw allow OpenSSH && ufw allow 80 && ufw allow 443 && ufw --force enable
+git clone https://github.com/MOUSTAFA82005/AI-ATTACK-INVESTIGATOR.git talon
+cd talon && git checkout <the branch or tag to deploy>
+```
+
+## 2. Settings
+
+```bash
+cp deploy/vps/talon.env.example deploy/vps/talon.env
+nano deploy/vps/talon.env      # domain, Resend key, sender address, first account
+chmod 600 deploy/vps/talon.env
+```
+
+`talon.env` holds secrets. It is in `.gitignore`; never commit or share it.
+
+## 3. Start
+
+```bash
+docker compose -f deploy/vps/docker-compose.yml up -d --build
+docker compose -f deploy/vps/docker-compose.yml ps        # app should become "healthy"
+curl https://YOUR_DOMAIN/health                           # {"status":"ok","model_loaded":true}
+```
+
+Then log in at `https://YOUR_DOMAIN/login` with the first account (the code arrives by e-mail).
+After the first successful login, **delete the `AAI_ADMIN_PASSWORD` value** from `talon.env` and run `up -d` again.
+Give your own account the top plan:
+
+```bash
+docker compose -f deploy/vps/docker-compose.yml exec app python -m backend.app.auth set-plan safi partner
+```
+
+## 4. Invite beta users
+
+```bash
+C="docker compose -f deploy/vps/docker-compose.yml exec app python -m backend.app.auth"
+$C invite --note "Ahmed"   # prints one code, e.g. TALON-KWU3-VXCK (one sign-up per code)
+$C invites                 # list codes and how many were used
+$C invite-off TALON-XXXX-XXXX
+# Feedback that users allowed us to use, as JSON lines, saved on the server:
+docker compose -f deploy/vps/docker-compose.yml exec app sh -c \
+  "python -m backend.app.auth feedback-export /tmp/f.jsonl >/dev/null && cat /tmp/f.jsonl" > feedback.jsonl
+```
+
+Other account commands (`list`, `disable`, `enable`, `delete`, `reset-password`, ...): run `$C --help`.
+
+## 5. Monitoring
+
+Create a free **UptimeRobot** HTTP(s) monitor on `https://YOUR_DOMAIN/health` (every 5 minutes, e-mail alert).
+Logs: `docker compose -f deploy/vps/docker-compose.yml logs -f app` (or `caddy`, `backup`).
+
+## 6. Update to a new version
+
+```bash
+cd ~/talon && git pull
+docker compose -f deploy/vps/docker-compose.yml up -d --build
+```
+
+Accounts and saved investigations stay (they are in the `talon_data` volume).
+
+## 7. Backups and restore
+
+Backups are `deploy/vps/backups/app-YYYY-MM-DD_HHMM.db.gz`. Make one now:
+
+```bash
+docker compose -f deploy/vps/docker-compose.yml exec backup python /backup.py --once
+```
+
+Copy them off the server from time to time (`scp root@SERVER_IP:talon/deploy/vps/backups/*.gz .`).
+
+Restore (stops the site for a few seconds):
+
+```bash
+F=deploy/vps/backups/app-2026-12-20_0230.db.gz          # the copy to restore
+docker compose -f deploy/vps/docker-compose.yml stop app
+gunzip -c "$F" > /tmp/app.db
+docker compose -f deploy/vps/docker-compose.yml run --rm -v /tmp/app.db:/restore.db:ro --user 0 \
+  --entrypoint sh app -c "cp /restore.db /data/app.db && rm -f /data/app.db-wal /data/app.db-shm && chown 1000 /data/app.db"
+docker compose -f deploy/vps/docker-compose.yml start app
+```
+
+## Checked before release
+
+Tested end to end with Docker on 2026-12-17 (with `localhost` as the domain): image build with the release models
+(hash checked), `/health` = model loaded, landing page over HTTPS, HTTP redirects to HTTPS, first account created
+from `talon.env`, password + e-mail code login, `invite` / `invites` / `set-plan` commands, backup written at start and
+restored into a readable database.
