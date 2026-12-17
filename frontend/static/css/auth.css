@@ -1,7 +1,7 @@
 .auth { min-height: 100vh; display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 16px; padding: 16px; }
 .auth-side { padding: 40px 48px; display: flex; flex-direction: column; gap: 48px; border-radius: var(--r-xl); overflow: hidden; }
 .auth-side::before { content: ""; position: absolute; width: 520px; height: 520px; right: -200px; bottom: -160px; border-radius: 50%; pointer-events: none;
-  background: conic-gradient(from 0deg, rgba(236, 232, 225, .5), rgba(236, 232, 225, .3), rgba(236, 232, 225, .45), rgba(236, 232, 225, .5));
+  background: conic-gradient(from 0deg, rgba(236, 243, 242, .5), rgba(236, 243, 242, .3), rgba(236, 243, 242, .45), rgba(236, 243, 242, .5));
   filter: blur(70px); opacity: .55; animation: spin 20s linear infinite; }
 .auth-side > * { position: relative; }
 .side-copy h1 .grad-text { display: inline; }

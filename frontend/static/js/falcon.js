@@ -26,9 +26,9 @@
     else svg.setAttribute("aria-hidden", "true");
     const defs = node("defs", {}, svg);
     const g = node("linearGradient", { id: id + "g", x1: 10, y1: 90, x2: 92, y2: 10, gradientUnits: "userSpaceOnUse" }, defs);
-    node("stop", { offset: 0, "stop-color": "#ece8e1" }, g);
-    node("stop", { offset: ".45", "stop-color": "#ece8e1" }, g);
-    node("stop", { offset: 1, "stop-color": "#ece8e1" }, g);
+    node("stop", { offset: 0, "stop-color": "#ecf3f2" }, g);
+    node("stop", { offset: ".45", "stop-color": "#ecf3f2" }, g);
+    node("stop", { offset: 1, "stop-color": "#ecf3f2" }, g);
     const clip = node("clipPath", { id: id + "c" }, defs);
     node("path", { d: BODY, "clip-rule": "evenodd" }, clip);
     node("path", { class: "f-body", d: BODY, fill: "url(#" + id + "g)", "fill-rule": "evenodd" }, svg);

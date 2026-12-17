@@ -76,9 +76,9 @@ INK, CARD, LINE, BOX, ACCENT, ACCENT2, ACCENT3 = (
     "#18191d",
     "#262d45",
     "#141b36",
-    "#ece8e1",
-    "#ece8e1",
-    "#ece8e1",
+    "#ecf3f2",
+    "#ecf3f2",
+    "#ecf3f2",
 )
 FONT = "'Segoe UI', Roboto, Helvetica, Arial, sans-serif"
 MONO = "'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace"
