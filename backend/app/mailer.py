@@ -20,6 +20,7 @@ hosted demo's proxy (AAI_BEHIND_PROXY=1) console mode is refused, because nobody
 import html
 import os
 import smtplib
+import socket
 import ssl
 import sys
 from email.message import EmailMessage
@@ -306,15 +307,34 @@ class _StepError(Exception):
         self.step, self.detail = step, f"{type(err).__name__}: {err}"
 
 
-def _deliver(host, port, user, password, msg):
-    """One attempt; raises _StepError naming the step that failed (connect, tls, login, send)."""
+def _ipv4(host, port):
+    return socket.getaddrinfo(host, port, socket.AF_INET, socket.SOCK_STREAM)[0][4][0]
+
+
+class _SMTP4(smtplib.SMTP):
+    """Connects over IPv4 only (some home networks fail every lookup that also asks for IPv6)."""
+
+    def _get_socket(self, host, port, timeout):
+        return super()._get_socket(_ipv4(host, port), port, timeout)
+
+
+class _SMTPSSL4(smtplib.SMTP_SSL):
+    def _get_socket(self, host, port, timeout):
+        sock = smtplib.SMTP._get_socket(self, _ipv4(host, port), port, timeout)
+        return self.context.wrap_socket(sock, server_hostname=self._host)   # certificate still checked for the name
+
+
+def _deliver(host, port, user, password, msg, ipv4=False):
+    """One attempt; raises _StepError naming the step that failed (connect, tls, login, send).
+    If the name lookup itself fails, tries once more over IPv4 only."""
     context = ssl.create_default_context()
     step = "connect"
     try:
+        ssl_cls, plain_cls = (_SMTPSSL4, _SMTP4) if ipv4 else (smtplib.SMTP_SSL, smtplib.SMTP)
         s = (
-            smtplib.SMTP_SSL(host, port, timeout=15, context=context)
+            ssl_cls(host, port, timeout=15, context=context)
             if port == 465
-            else smtplib.SMTP(host, port, timeout=15)
+            else plain_cls(host, port, timeout=15)
         )
         with s:
             if port != 465:
@@ -325,6 +345,10 @@ def _deliver(host, port, user, password, msg):
                 s.login(user, password)
             step = "send"
             s.send_message(msg)
+    except socket.gaierror as e:
+        if ipv4 or step != "connect":
+            raise _StepError(step, e) from None
+        _deliver(host, port, user, password, msg, ipv4=True)
     except (OSError, smtplib.SMTPException) as e:
         raise _StepError(step, e) from None
 
