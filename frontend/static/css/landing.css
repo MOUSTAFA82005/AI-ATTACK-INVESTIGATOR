@@ -370,7 +370,7 @@ main > section:not(.hero):not(.marquee):not(.stats) { margin-top: 140px; }
 .cta-glow { display: none; }
 .cta-card { border-radius: var(--r-xl); }
 .footer { background: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
-.foot-word { background: none; color: rgba(236, 243, 242, .05); }
+.foot-word { background: linear-gradient(180deg, rgba(236, 243, 242, .14), rgba(236, 243, 242, 0) 85%); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .hero-falcon { filter: none; }
 .hero-falcon .f-body { opacity: .07; }
 .hero-falcon .f-glow { display: none; }
