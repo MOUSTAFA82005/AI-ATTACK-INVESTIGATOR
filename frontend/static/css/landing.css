@@ -378,3 +378,6 @@ main > section:not(.hero):not(.marquee):not(.stats) { margin-top: 140px; }
 /* Numbered section labels: "01 / HOW IT WORKS". */
 .eyebrow { background: none; color: var(--muted); font-weight: 500; }
 .eyebrow i { font-style: normal; color: var(--c-eye); }
+/* Step icons: just the line icon, no tile. */
+.step-ico { width: auto; height: auto; place-items: start; background: none; border: 0; box-shadow: none; border-radius: 0; margin-bottom: 18px; }
+.step-ico svg { width: 26px; height: 26px; stroke: var(--muted); stroke-width: 1.5; }
