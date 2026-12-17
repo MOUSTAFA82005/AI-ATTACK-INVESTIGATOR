@@ -270,3 +270,6 @@ input[type="checkbox"]:focus-visible, input[type="radio"]:focus-visible { box-sh
 .falcon[data-state="safe"] .f-glow { opacity: .55; }
 .falcon[data-state="scan"] .f-iris, .falcon[data-state="scan"] .f-glow { fill: var(--c-teal); }
 .falcon[data-state="sleep"] .f-iris, .falcon[data-state="sleep"] .f-glow { fill: var(--faint); }
+/* Red brand: primary buttons take the falcon-eye red (danger stays readable: Delete is a red outline only). */
+.btn-primary { background: var(--c-eye); color: #fff; }
+.btn-primary:hover { background: #d63c41; }
