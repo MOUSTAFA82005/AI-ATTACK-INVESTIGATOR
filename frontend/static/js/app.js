@@ -1185,10 +1185,9 @@
     const radios = Object.entries(MODES).map(([k, [label, text]]) => {
       const r = el("input", { type: "radio", name: "set-mode", value: k });
       r.checked = mode === k;
-      r.addEventListener("change", () => { setMode(k); saved.textContent = "Saved."; });
+      r.addEventListener("change", () => { setMode(k); toast("Settings saved"); });
       return el("label", { class: "check setting" }, r, el("span", {}, el("b", {}, label), " ", el("span", { class: "muted small" }, text)));
     });
-    const saved = el("span", { class: "small muted" });
     const notifState = () => !("Notification" in window) ? "Not supported in this browser."
       : Notification.permission === "granted" ? "On. You get a desktop notice when an investigation ends while the tab is hidden."
       : Notification.permission === "denied" ? "Blocked in the browser settings for this site." : "Off.";
@@ -1202,7 +1201,7 @@
     const toggle = (text, on, change) => {
       const box = el("input", { type: "checkbox" });
       box.checked = on;
-      box.addEventListener("change", () => { change(box.checked); saved.textContent = "Saved."; });
+      box.addEventListener("change", () => { change(box.checked); toast("Settings saved"); });
       return el("label", { class: "check setting" }, box, el("span", {}, text));
     };
     const saveToggle = toggle("Save every new investigation to my account",
@@ -1216,7 +1215,7 @@
       return el("div", { class: "set-row", role: "radiogroup" }, options.map(([value, label]) => {
         const r = el("input", { type: "radio", name, value });
         r.checked = pref(key, fallback) === value;
-        r.addEventListener("change", () => { setPref(key, value); if (after) after(value); saved.textContent = "Saved."; });
+        r.addEventListener("change", () => { setPref(key, value); if (after) after(value); toast("Settings saved"); });
         return el("label", { class: "check setting" }, r, el("span", {}, label));
       }));
     };
@@ -1227,7 +1226,7 @@
         keep.disabled = true; keepMsg.textContent = "";
         try {
           const r = await api("/api/account/settings", { method: "POST", json: { retention_days: Number(value) } });
-          keepMsg.textContent = r.removed ? `Saved. ${num(r.removed)} older investigation${r.removed === 1 ? " was" : "s were"} deleted.` : "Saved.";
+          toast(r.removed ? `Settings saved. ${num(r.removed)} older investigation${r.removed === 1 ? " was" : "s were"} deleted.` : "Settings saved");
           if (r.removed) refreshSide();
         } catch (err) { keepMsg.textContent = err.message; }
         keep.disabled = false;
@@ -1247,7 +1246,7 @@
       el("div", { class: "form-stack" },
         el("h3", { class: "set-h" }, "Default detection mode"),
         el("p", { class: "note" }, "Used on the New investigation page. You can still change it there for one log."),
-        ...radios, saved,
+        ...radios,
         el("h3", { class: "set-h" }, "Investigations"), saveToggle,
         el("p", { class: "note" }, "Untick it to look at a log without keeping the result."),
         el("div", { class: "set-line" }, el("span", {}, "Delete saved investigations"), keep, keepMsg),

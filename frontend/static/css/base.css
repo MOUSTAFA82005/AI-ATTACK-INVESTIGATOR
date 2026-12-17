@@ -275,3 +275,12 @@ input[type="checkbox"]:focus-visible, input[type="radio"]:focus-visible { box-sh
 .btn-primary:hover { background: #d63c41; }
 /* Critical is a deeper crimson so it reads apart from High (brand red). */
 :root { --c-crimson: #b8202f; --lv-critical: var(--c-crimson); }
+/* Toasts: small notices in the bottom-right corner that go away by themselves (toast() in ui.js). */
+.toasts { position: fixed; right: 24px; bottom: 24px; z-index: 100; display: grid; gap: 8px; justify-items: end; pointer-events: none; }
+.toast { display: inline-flex; align-items: center; gap: 10px; padding: 11px 16px; border-radius: var(--r-l);
+  background: #1e1f24; border: 1px solid var(--line-strong); color: var(--text); font: 500 14px var(--sans);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, .45); opacity: 0; transform: translateY(8px); transition: opacity .25s, transform .25s var(--ease); }
+.toast.in { opacity: 1; transform: none; }
+.toast-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--clean); flex: none; }
+.toast.bad .toast-dot { background: var(--threat); }
+.calm .toast { transition: none; }

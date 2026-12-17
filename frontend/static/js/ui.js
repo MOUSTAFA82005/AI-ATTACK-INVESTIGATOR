@@ -181,3 +181,16 @@ function passwordMeter(input, who = () => ["", ""]) {
   draw();
   return box;
 }
+
+/** A small notice in the corner that goes away by itself ("Saved", errors). kind: "ok" or "bad". */
+function toast(text, kind) {
+  let stack = document.getElementById("toasts");
+  if (!stack) {
+    stack = el("div", { id: "toasts", class: "toasts", role: "status", "aria-live": "polite" });
+    document.body.append(stack);
+  }
+  const item = el("div", { class: `toast ${kind || "ok"}` }, el("span", { class: "toast-dot", "aria-hidden": "true" }), text);
+  stack.append(item);
+  requestAnimationFrame(() => item.classList.add("in"));
+  setTimeout(() => { item.classList.remove("in"); setTimeout(() => item.remove(), 300); }, 2400);
+}
