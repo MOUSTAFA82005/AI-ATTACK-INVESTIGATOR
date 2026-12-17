@@ -16,6 +16,24 @@ The database is a Docker volume (`talon_data`). It survives restarts and rebuild
 2. **A domain** (for example `talon-investigator.com`) with an **A record** pointing to the server's IPv4 address. Caddy cannot get a certificate without it.
 3. **Resend** (resend.com, free tier = 3,000 mails/month): add your domain, add the DNS records Resend shows (SPF/DKIM), wait for "Verified", then create an API key (`re_...`).
 
+### Free option (no cost): Oracle Cloud + DuckDNS + Gmail
+
+- **Server**: Oracle Cloud Always Free, shape `VM.Standard.A1.Flex` (ARM), 2 OCPU / 12 GB, Ubuntu 24.04.
+  All Python packages have ARM (aarch64) wheels, so the same Dockerfile works.
+  Oracle has two firewalls; open ports 80 and 443 in both:
+  1. Networking > Virtual cloud network > Security list > Ingress rules: TCP 80 and 443 from `0.0.0.0/0`.
+  2. On the server (Oracle's Ubuntu image uses iptables, not ufw):
+     ```bash
+     sudo iptables -I INPUT 6 -p tcp -m multiport --dports 80,443 -j ACCEPT
+     sudo apt -y install iptables-persistent && sudo netfilter-persistent save
+     ```
+  Log in as `ubuntu` (not root) and use `sudo` before the commands below.
+- **Domain**: a free DuckDNS name (duckdns.org, sign in, add e.g. `talon-investigator`, set its IP to the server's public IP).
+  Use `TALON_DOMAIN=talon-investigator.duckdns.org`.
+- **Mail**: the project Gmail account with an App password (Google account > Security > 2-Step Verification > App passwords):
+  `AAI_SMTP_HOST=smtp.gmail.com`, `AAI_SMTP_PORT=465`, `AAI_SMTP_USER=` the Gmail address, `AAI_SMTP_PASSWORD=` the app password,
+  `AAI_MAIL_FROM=` the same Gmail address. Gmail allows about 500 mails a day.
+
 ## 1. Prepare the server (once)
 
 ```bash
