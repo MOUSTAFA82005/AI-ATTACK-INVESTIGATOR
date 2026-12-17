@@ -255,3 +255,13 @@ body::before, body::after { content: none; display: none; }
   --focus: 0 0 0 3px rgba(79, 184, 201, .35);
 }
 a { color: var(--c-teal); }
+/* Night teal: checked boxes and radios use teal with a dark tick (white on near-white was invisible). */
+input[type="checkbox"]:checked {
+  background-color: var(--c-teal);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 6.2 5 8.6 9.6 3.6' fill='none' stroke='%230e0f12' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+input[type="radio"]:checked { border-color: var(--c-teal); background-image: radial-gradient(circle, var(--c-teal) 0 4px, transparent 4.5px); }
+input[type="checkbox"]:focus-visible, input[type="radio"]:focus-visible { box-shadow: var(--focus); }
+/* Night teal: interactive accent (focus, hover, active icons, small links) is teal; buttons stay bone. */
+:root { --accent: var(--c-teal); --accent-soft: rgba(79, 184, 201, .1); }
+.otp-box:focus { box-shadow: 0 0 0 4px rgba(79, 184, 201, .2); }

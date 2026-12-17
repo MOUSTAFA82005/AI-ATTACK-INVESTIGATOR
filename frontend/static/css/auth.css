@@ -55,3 +55,6 @@ label.check a { color: var(--text); text-decoration: underline; }
 /* Ink: flat */
 .auth-side::before { content: none; }
 .side-falcon { filter: none; }
+
+/* Night teal: the key headline word takes the falcon-eye red. */
+.grad-text { color: var(--c-eye); -webkit-text-fill-color: var(--c-eye); background: none; }
