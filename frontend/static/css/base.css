@@ -242,3 +242,7 @@ body::before, body::after { content: none; display: none; }
 .btn-ghost { background: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none; }
 .btn-ghost:hover { background: rgba(236, 232, 225, .06); }
 ::selection { background: rgba(229, 72, 77, .35); color: var(--c-ink); }
+
+/* Depth without colour: raised surfaces are bone at a slightly higher strength than the page. */
+:root { --glass-bg: rgba(236, 232, 225, .045); --glass-edge: rgba(236, 232, 225, .09); }
+

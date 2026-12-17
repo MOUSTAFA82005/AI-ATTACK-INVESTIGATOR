@@ -41,9 +41,17 @@
     document.title = `${title} · TALON INVESTIGATOR`;
   }
   function setNav(route) {
-    for (const a of document.querySelectorAll(".side-nav a")) {
+    const links = [...document.querySelectorAll(".side-nav a")];
+    links.forEach((a) => {
       if (a.dataset.route === route) a.setAttribute("aria-current", "page");
       else a.removeAttribute("aria-current");
+    });
+    // The small "01 / OVERVIEW" line above the page title: the section's place in the sidebar.
+    const i = links.findIndex((a) => a.dataset.route === route);
+    const k = $("#page-kicker");
+    if (k) {
+      const name = i < 0 ? (route === "new" ? "NEW INVESTIGATION" : String(route || "").toUpperCase()) : links[i].title.split(" ")[0].toUpperCase();
+      k.replaceChildren(el("i", {}, i < 0 ? "··" : String(i + 1).padStart(2, "0")), ` / ${name}`);
     }
   }
   function closeMenu() {

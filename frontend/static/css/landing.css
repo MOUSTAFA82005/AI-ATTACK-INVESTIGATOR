@@ -375,3 +375,6 @@ main > section:not(.hero):not(.marquee):not(.stats) { margin-top: 140px; }
 .hero-falcon .f-body { opacity: .07; }
 .hero-falcon .f-glow { display: none; }
 .nav, .topnav { -webkit-backdrop-filter: none; backdrop-filter: none; }
+/* Numbered section labels: "01 / HOW IT WORKS". */
+.eyebrow { background: none; color: var(--muted); font-weight: 500; }
+.eyebrow i { font-style: normal; color: var(--c-eye); }
