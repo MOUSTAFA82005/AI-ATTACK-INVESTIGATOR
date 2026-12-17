@@ -72,13 +72,13 @@ LOGO = Path(__file__).with_name("assets") / "mail-logo.png"
 # Colours from the site's theme (frontend/static/css/base.css). E-mail clients ignore CSS
 # variables, so every style is written inline on tables.
 INK, CARD, LINE, BOX, ACCENT, ACCENT2, ACCENT3 = (
-    "#0e0f12",
-    "#18191d",
-    "#262d45",
-    "#141b36",
-    "#ecf3f2",
-    "#ecf3f2",
-    "#ecf3f2",
+    "#0e0f12",   # background
+    "#18191d",   # card
+    "#2a2c31",   # lines
+    "#111215",   # code boxes
+    "#e5484d",   # falcon-eye red: top bar and code box edges
+    "#b8202f",   # deep crimson (end of the top bar)
+    "#e5484d",
 )
 FONT = "'Segoe UI', Roboto, Helvetica, Arial, sans-serif"
 MONO = "'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace"
