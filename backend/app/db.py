@@ -47,6 +47,26 @@ CREATE TABLE IF NOT EXISTS usage (
     at         REAL NOT NULL               -- one row per analysed log (/investigate or /analyze), for plan limits
 );
 CREATE INDEX IF NOT EXISTS usage_user ON usage(user_id, at);
+CREATE TABLE IF NOT EXISTS invites (
+    code       TEXT PRIMARY KEY,           -- what the invited person types at sign-up (stored in upper case)
+    note       TEXT NOT NULL DEFAULT '',   -- who it is for, for the owner only
+    max_uses   INTEGER NOT NULL DEFAULT 1,
+    uses       INTEGER NOT NULL DEFAULT 0, -- counted when the e-mail of a sign-up is confirmed
+    disabled   INTEGER NOT NULL DEFAULT 0,
+    created_at REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS feedback (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    investigation_id INTEGER REFERENCES investigations(id) ON DELETE CASCADE,  -- gone with its investigation
+    visitor    TEXT,                       -- the address of the flagged visitor this verdict is about
+    verdict    TEXT NOT NULL CHECK (verdict IN ('attack', 'false_alarm', 'comment')),
+    rating     INTEGER CHECK (rating BETWEEN 1 AND 5),
+    note       TEXT NOT NULL DEFAULT '',
+    consent    INTEGER NOT NULL DEFAULT 0, -- 1 = the user allows this to be used to improve the models
+    created_at REAL NOT NULL
+);
+CREATE INDEX IF NOT EXISTS feedback_inv ON feedback(user_id, investigation_id);
 CREATE TABLE IF NOT EXISTS trusted_addresses (
     id         INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -80,6 +100,14 @@ class Store:
             with self._db:
                 self._db.execute("ALTER TABLE users ADD COLUMN plan TEXT NOT NULL DEFAULT 'free'")
                 self._db.execute("UPDATE users SET plan = 'pro'")
+        # Invite codes came later: the code a sign-up used is kept on its row until the e-mail is confirmed.
+        if "invite" not in [r[1] for r in self._db.execute("PRAGMA table_info(users)")]:
+            with self._db:
+                self._db.execute("ALTER TABLE users ADD COLUMN invite TEXT")
+        # Auto-delete: saved investigations older than this many days are removed (0 = keep).
+        if "retention_days" not in [r[1] for r in self._db.execute("PRAGMA table_info(users)")]:
+            with self._db:
+                self._db.execute("ALTER TABLE users ADD COLUMN retention_days INTEGER NOT NULL DEFAULT 0")
         self._lock = threading.Lock()
 
     def _q(self, sql, args=(), one=False):
@@ -141,7 +169,7 @@ class Store:
         return [dict(r) for r in rows]
 
     def update_user(self, user_id, **fields):
-        allowed = {"username", "email", "status", "plan", "last_login", "totp_secret", "totp_confirmed", "totp_last_step"}
+        allowed = {"username", "email", "status", "plan", "invite", "retention_days", "last_login", "totp_secret", "totp_confirmed", "totp_last_step"}
         sets = {k: v for k, v in fields.items() if k in allowed}
         if "password" in fields:
             sets["password"] = json.dumps(fields["password"])
@@ -157,6 +185,21 @@ class Store:
         return self._q("SELECT COUNT(*) AS n FROM users WHERE status = 'active'", one=True)["n"]
 
     # ------------------------------------------------------------------ investigations
+    def retention_days(self, user_id):
+        row = self._q("SELECT retention_days FROM users WHERE id = ?", (user_id,), one=True)
+        return int(row["retention_days"] or 0) if row else 0
+
+    def purge_old(self, user_id, now=None):
+        """Delete this account's saved investigations older than its auto-delete setting.
+        Returns how many were removed (their feedback goes with them)."""
+        days = self.retention_days(user_id)
+        if days <= 0:
+            return 0
+        cutoff = (now if now is not None else time.time()) - days * 86400
+        with self._lock, self._db:
+            cur = self._db.execute("DELETE FROM investigations WHERE user_id = ? AND created_at < ?", (user_id, cutoff))
+            return cur.rowcount
+
     def save_investigation(self, user_id, filename, summary, result):
         blob = zlib.compress(json.dumps(result, separators=(",", ":")).encode("utf-8"), 6)
         return self._exec(
@@ -191,6 +234,69 @@ class Store:
             return self._db.execute(
                 "DELETE FROM investigations WHERE id = ? AND user_id = ?", (inv_id, user_id)
             ).rowcount
+
+    # ------------------------------------------------------------------ invite codes
+    def add_invite(self, code, note="", max_uses=1):
+        try:
+            self._exec("INSERT INTO invites (code, note, max_uses, created_at) VALUES (?, ?, ?, ?)",
+                       (code.upper(), note, max_uses, time.time()))
+        except sqlite3.IntegrityError:
+            return False
+        return True
+
+    def invite_usable(self, code):
+        row = self._q("SELECT * FROM invites WHERE code = ?", ((code or "").strip().upper(),), one=True)
+        return bool(row) and not row["disabled"] and row["uses"] < row["max_uses"]
+
+    def use_invite(self, code):
+        """Count one use. False when the code is unknown, switched off or used up (checked in one statement)."""
+        with self._lock, self._db:
+            return self._db.execute(
+                "UPDATE invites SET uses = uses + 1 WHERE code = ? AND disabled = 0 AND uses < max_uses",
+                ((code or "").strip().upper(),),
+            ).rowcount == 1
+
+    def invites(self):
+        return [dict(r) for r in self._q("SELECT * FROM invites ORDER BY created_at")]
+
+    def disable_invite(self, code):
+        with self._lock, self._db:
+            return self._db.execute("UPDATE invites SET disabled = 1 WHERE code = ?", ((code or "").strip().upper(),)).rowcount
+
+    # ------------------------------------------------------------------ feedback
+    def save_feedback(self, user_id, investigation_id, visitor, verdict, rating, note, consent):
+        """One verdict per user, investigation and visitor (a new one replaces the old); comments are all kept."""
+        with self._lock, self._db:
+            if verdict != "comment":
+                self._db.execute(
+                    "DELETE FROM feedback WHERE user_id = ? AND investigation_id IS ? AND visitor IS ? AND verdict != 'comment'",
+                    (user_id, investigation_id, visitor),
+                )
+            return self._db.execute(
+                "INSERT INTO feedback (user_id, investigation_id, visitor, verdict, rating, note, consent, created_at) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                (user_id, investigation_id, visitor, verdict, rating, note, int(bool(consent)), time.time()),
+            ).lastrowid
+
+    def feedback_count_today(self, user_id):
+        return self._q("SELECT COUNT(*) AS n FROM feedback WHERE user_id = ? AND created_at > ?",
+                       (user_id, time.time() - 86400), one=True)["n"]
+
+    def feedback_for(self, user_id, investigation_id):
+        return [dict(r) for r in self._q(
+            "SELECT visitor, verdict, note FROM feedback WHERE user_id = ? AND investigation_id = ? AND verdict != 'comment'",
+            (user_id, investigation_id))]
+
+    def feedback_of_user(self, user_id):
+        return [dict(r) for r in self._q(
+            "SELECT investigation_id, visitor, verdict, rating, note, consent, created_at FROM feedback WHERE user_id = ? ORDER BY id",
+            (user_id,))]
+
+    def feedback_export(self):
+        """Only what users allowed (consent = 1): the verdicts, with the saved result they refer to."""
+        return [dict(r) for r in self._q(
+            "SELECT f.id, f.verdict, f.rating, f.note, f.visitor, f.created_at, f.investigation_id, i.result "
+            "FROM feedback f LEFT JOIN investigations i ON i.id = f.investigation_id WHERE f.consent = 1 ORDER BY f.id")]
 
     # ------------------------------------------------------------------ plan usage
     USAGE_KEEP = 8 * 86400  # longest usage window (7 days) plus a day; older rows count for nothing

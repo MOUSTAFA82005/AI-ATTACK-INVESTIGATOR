@@ -21,6 +21,11 @@
     for (const r of document.querySelectorAll('input[name="mode"]')) r.checked = r.value === k;
   }
 
+  /** Settings tab: save new investigations to the account (default yes). */
+  function saveByDefault() {
+    try { return localStorage.getItem("aai-save") !== "0"; } catch { return true; }
+  }
+
   async function call(path, opts) {
     try { return await api(path, opts); }
     catch (e) {
@@ -66,8 +71,8 @@
       if (name === "recent") { setNav("recent"); return await renderRecent(); }
       if (name === "notifications") { setNav("notifications"); return await renderNotifications(arg || "all"); }
       if (name === "search") { setNav("search"); return await renderSearch(); }
-      if (name === "inv" && arg) { setNav("history"); return await renderInvestigation(arg, section || "summary"); }
-      if (name === "account") { setNav("account"); return await renderAccount(); }
+      if (name === "inv" && arg) { setNav("history"); return await renderInvestigation(arg, section || (pref("aai-invtab", "summary") === "visitors" ? "visitors" : "summary")); }
+      if (name === "account") { setNav("account"); return await renderAccount(arg || "profile"); }
       setNav("home");
       return await renderHome();
     } catch (e) { failed(e); }
@@ -88,6 +93,7 @@
   // ---------------------------------------------------------------- overview
   async function renderHome() {
     setPage("Overview", [el("a", { class: "btn btn-primary btn-small", href: "#/new" }, "New investigation")]);
+    if (me) $("#page-title").textContent = `Hi, ${me.username}`;   // the greeting; the browser tab still says "Overview"
     loading();
     const s = await call("/api/stats");
     if (!s.investigations) {
@@ -203,7 +209,7 @@
     return el("div", { class: "table-wrap" }, el("table", { class: "t" },
       el("thead", {}, el("tr", {}, el("th", {}, "Visitor"), el("th", {}, "Risk"), el("th", {}, "Action"), el("th", { class: "num" }, "Logs"))),
       el("tbody", {}, list.map((a) => el("tr", {},
-        el("td", { class: "ipcell" }, a.ip),
+        el("td", { class: "ipcell" }, ipShow(a.ip)),
         el("td", {}, el("span", { class: `badge lv-${a.risk_level}` }, `${nice(a.risk_level)} ${a.risk_score}`)),
         el("td", {}, Object.keys(a.actions).filter(Boolean).map((x) => el("span", { class: `badge act-${x}`, style: "margin-right:4px" }, nice(x)))),
         el("td", { class: "num" }, a.seen_in))))));
@@ -289,14 +295,15 @@
       try {
         const fd = new FormData();
         fd.append("file", file);
-        const r = await call(`/investigate?mode=${encodeURIComponent(mode)}`, { method: "POST", body: fd });
+        const r = await call(`/investigate?mode=${encodeURIComponent(mode)}${saveByDefault() ? "" : "&save=false"}`, { method: "POST", body: fd });
         const bad = (r.sessions_flagged || 0) > 0 || (r.sessions || []).some((x) => (x.timeline || []).some((t) => t.is_attack));
         Falcon.setState(hawk, bad ? "threat" : "safe");
         desktopAlert(bad ? "Attacks found" : "Log looks clean", `${file.name}: ${num(r.sessions_flagged || 0)} suspicious visitors.`);
         scanBox.lastChild.textContent = bad ? "Attacks found. Opening the case file…" : "Nothing found. Opening the result…";
         items.forEach((li) => { li.className = "done"; });
         await new Promise((ok) => setTimeout(ok, 1100));
-        location.hash = `#/inv/${r.id}`;
+        if (r.id) location.hash = `#/inv/${r.id}`;
+        else { current = { key: "file", data: r, saved: false }; location.hash = "#/inv/file"; }   // "do not save" setting
       } catch (e) {
         msg.className = "notice error"; msg.textContent = e.message; msg.hidden = false;
         steps.hidden = true;
@@ -316,7 +323,7 @@
         ? ` ${left} log${left === 1 ? "" : "s"} left (${tight.limit} per ${tight.label}) · files up to ${p.max_upload_mb} MB`
         : ` limit reached: ${tight.limit} logs per ${tight.label}. Next log in ${tight.frees_in}`;
       planLine.replaceChildren(el("span", { class: `badge plan-${p.plan}` }, `${p.name} plan`), text);
-      if (left === 0 && p.plan === "free") planLine.append(" · ", el("a", { href: "#/account" }, "Upgrade"));
+      if (left === 0 && p.plan === "free") planLine.append(" · ", el("a", { href: "#/account/plan" }, "Upgrade"));
       planLine.hidden = false;
     }).catch(() => { /* the plan line is only a hint */ });
 
@@ -457,7 +464,7 @@
           top.length ? el("div", { class: "table-wrap" }, el("table", { class: "t" },
             el("thead", {}, el("tr", {}, el("th", {}, "Visitor"), el("th", {}, "Risk"), el("th", {}, "Action"))),
             el("tbody", {}, top.map((v) => el("tr", {},
-              el("td", { class: "ipcell" }, v.ip),
+              el("td", { class: "ipcell" }, ipShow(v.ip)),
               el("td", {}, el("span", { class: `badge lv-${v.risk_level}` }, `${nice(v.risk_level)} ${v.risk_score}`)),
               el("td", {}, el("span", { class: `badge act-${v.action || "allow"}` }, nice(v.action || "allow")))))))) : el("p", { class: "muted" }, "No flagged visitors."))));
   }
@@ -473,7 +480,7 @@
         setTimeout(() => { copy.textContent = "Copy block rules"; }, 2000);
       });
       const open = el("details", { class: "campaign-ips" }, el("summary", {}, `Show the ${num(c.addresses.length)} addresses`),
-        el("pre", { class: "rules" }, c.addresses.join("\n")));
+        el("pre", { class: "rules" }, c.addresses.map(ipShow).join("\n")));
       return el("section", { class: "panel campaign" },
         el("div", { class: "panel-head" }, el("h2", {}, "Possible distributed campaign"), copy),
         el("p", { class: "campaign-lead" },
@@ -502,7 +509,7 @@
       el("div", { class: "table-wrap" }, el("table", { class: "t" },
         el("thead", {}, el("tr", {}, el("th", {}, "Visitor"), el("th", {}, "Request"), el("th", { class: "num" }, "Score"))),
         el("tbody", {}, list.slice(0, 5).map((r) => el("tr", {},
-          el("td", { class: "ipcell" }, r.ip),
+          el("td", { class: "ipcell" }, ipShow(r.ip)),
           el("td", { class: "req" }, `${r.method} ${r.path}`, r.body ? el("div", { class: "muted" }, `body: ${r.body}`) : null),
           el("td", { class: "num" }, Number(r.attack_prob).toFixed(3))))))));
   }
@@ -528,7 +535,7 @@
         const what = [...new Set([...(s.attack_types || []), ...(s.behaviours || [])])];
         const tr = el("tr", { class: `s link${open ? " open" : ""}`, tabindex: 0, "aria-expanded": String(open) },
           el("td", {}, el("span", { class: `badge lv-${s.risk_level}` }, `${nice(s.risk_level)} ${s.risk_score}`)),
-          el("td", { class: "ipcell" }, s.ip, s.trusted ? el("div", { class: "small", style: "color:var(--clean);margin-top:2px", title: "On your trusted list: shown, never blocked" }, "Trusted") : null,
+          el("td", { class: "ipcell" }, ipShow(s.ip), s.trusted ? el("div", { class: "small", style: "color:var(--clean);margin-top:2px", title: "On your trusted list: shown, never blocked" }, "Trusted") : null,
             s.campaign ? el("div", { class: "small", style: "color:var(--threat);margin-top:2px", title: "Part of a possible distributed campaign (see Summary)" }, `Campaign ${s.campaign}`) : null,
             (() => { const n = (s.timeline || []).filter(needsLook).length; return n ? el("div", { class: "small", style: "color:var(--warn);margin-top:2px", title: "Requests the detector was close to calling attacks" }, `${n} to review`) : null; })()),
           el("td", { class: "what" }, what.length ? what.map((w) => el("span", { class: "chip" }, nice(w))) : el("span", { class: "muted small" }, "Normal browsing")),
@@ -586,7 +593,42 @@
       el("p", {}, el("span", { class: `badge act-${s.action || "allow"}` }, nice(s.action || "allow")), " ", el("span", { class: "muted small" }, s.action_reason || "")),
       fixes(s));
     return el("div", { class: "detail" }, el("div", { class: "detail-grid" }, left, right),
+      verdictBox(s),
       el("h3", {}, `Requests, ${num((s.timeline || []).length)}`), timelineTable(s));
+  }
+
+  // "Was this right?" on one visitor of a saved investigation. The verdicts are the real labelled data the
+  // models cannot get anywhere else; they are used for training only when the consent box is ticked.
+  async function verdictsOf(inv) {
+    if (!inv.verdicts) inv.verdicts = call(`/api/investigations/${Number(inv.data.id)}/feedback`).then((r) => r.verdicts).catch(() => []);
+    return inv.verdicts;
+  }
+  function verdictBox(s) {
+    if (!current || !current.saved || !current.data.id) return null;
+    const inv = current;
+    const status = el("span", { class: "small muted" });
+    const note = el("input", { class: "input", placeholder: "Optional note", maxlength: 300, "aria-label": "Optional note" });
+    const consent = el("input", { type: "checkbox" });
+    const mk = (verdict, label, cls) => {
+      const b = el("button", { class: `btn ${cls} btn-small`, type: "button", "data-verdict": verdict }, label);
+      b.addEventListener("click", async () => {
+        b.disabled = true;
+        try {
+          await call("/api/feedback", { method: "POST", json: { verdict, investigation_id: Number(inv.data.id), visitor: s.ip, note: note.value, consent: consent.checked } });
+          inv.verdicts = null;
+          status.textContent = "Thank you. Saved.";
+          mark(verdict);
+        } catch (err) { status.textContent = err.message; }
+        b.disabled = false;
+      });
+      return b;
+    };
+    const attack = mk("attack", "Real attack", "btn-ghost"), fa = mk("false_alarm", "False alarm", "btn-ghost");
+    const mark = (verdict) => { attack.classList.toggle("picked", verdict === "attack"); fa.classList.toggle("picked", verdict === "false_alarm"); };
+    verdictsOf(inv).then((list) => { const mine = list.find((v) => v.visitor === s.ip); if (mine) { mark(mine.verdict); status.textContent = "You answered before. You can change it."; } });
+    return el("div", { class: "vfb" },
+      el("span", { class: "vfb-q" }, "Was the call on this visitor right?"), attack, fa, note,
+      el("label", { class: "check" }, consent, "OK to use my answer to improve TALON"), status);
   }
   function stageBar(s) {
     const seen = new Set(s.stage_path || []);
@@ -639,7 +681,7 @@
     const fill = () => tbody.replaceChildren(...t.filter((r) => look.checked ? needsLook(r) : (!only.checked || r.is_attack)).slice(0, 500).map((r) =>
       el("tr", { class: r.is_attack ? "attack" : "" },
         el("td", { class: "nowrap" }, fmtTime(r.timestamp).slice(11) || "–"),
-        showIp ? el("td", { class: "ipcell" }, r.ip || "–") : null,
+        showIp ? el("td", { class: "ipcell" }, ipShow(r.ip) || "–") : null,
         el("td", { class: "req" }, `${r.method} ${r.path}`, r.body ? el("div", { class: "muted" }, `body: ${r.body}`) : null),
         el("td", {}, r.status ?? "–"),
         el("td", { class: "num" }, r.attack_prob == null ? "–" : Number(r.attack_prob).toFixed(needsLook(r) ? 3 : 2)),
@@ -762,12 +804,12 @@
         text: bad ? `${num(it.sessions_flagged)} suspicious visitors. Open the case.` : "No attack found." });
       for (const v of (it.flagged_visitors || it.top_sessions || []).filter((x) => x.risk_level === "critical").slice(0, 3)) {
         out.push({ time: it.created_at + 0.001, tone: "bad", href: `#/inv/${it.id}/visitors`,
-          title: `Critical visitor ${v.ip}`, text: `In ${it.filename || "a log"}. Suggested action: ${nice(v.action || "block")}.` });
+          title: `Critical visitor ${ipShow(v.ip)}`, text: `In ${it.filename || "a log"}. Suggested action: ${nice(v.action || "block")}.` });
       }
     }
     for (const a of attackerList(sideList || []).filter((x) => x.logs > 1).slice(0, 5)) {
       out.push({ time: a.last.created_at + 0.002, tone: "warn", href: "#/attackers",
-        title: `${a.ip} came back`, text: `Seen in ${a.logs} of your logs. Consider blocking it.` });
+        title: `${ipShow(a.ip)} came back`, text: `Seen in ${a.logs} of your logs. Consider blocking it.` });
     }
     return out.sort((x, y) => y.time - x.time).slice(0, limit);
   }
@@ -847,12 +889,12 @@
     const list = attackerList(sideList || (await call("/api/investigations")).investigations);
     if (!list.length) { put(emptyState("No attackers yet", "Visitors the falcon flags in your logs are gathered here, with a block list you can copy.")); return; }
     const blocks = list.filter((a) => a.action === "block");
-    let fmt = "nginx";
+    let fmt = BLOCK_FORMATS[pref("aai-blockfmt", "nginx")] ? pref("aai-blockfmt", "nginx") : "nginx";
     const out = el("pre", { class: "codebox" });
     const fill = () => { out.textContent = blocks.map((a) => BLOCK_FORMATS[fmt][1](a.ip)).join("\n") || "No visitor needs a block."; };
     const fmts = el("div", { class: "seg small", role: "radiogroup", "aria-label": "Block list format" }, Object.entries(BLOCK_FORMATS).map(([k, [name]]) => {
       const b = el("button", { type: "button", role: "radio", "aria-checked": String(k === fmt) }, name);
-      b.addEventListener("click", () => { fmt = k; for (const x of fmts.children) x.setAttribute("aria-checked", String(x === b)); fill(); });
+      b.addEventListener("click", () => { fmt = k; setPref("aai-blockfmt", k); for (const x of fmts.children) x.setAttribute("aria-checked", String(x === b)); fill(); });
       return b;
     }));
     const copy = el("button", { class: "btn btn-primary btn-small", type: "button" }, "Copy block list");
@@ -872,7 +914,7 @@
           el("div", { class: "table-wrap" }, el("table", { class: "t" },
             el("thead", {}, el("tr", {}, el("th", {}, "Visitor"), el("th", {}, "Risk"), el("th", {}, "Action"), el("th", { class: "hide-sm" }, "Attack types"), el("th", { class: "num" }, "Logs"))),
             el("tbody", {}, list.map((a) => linkRow(`#/inv/${a.last.id}/visitors`,
-              el("td", { class: "ipcell" }, a.ip),
+              el("td", { class: "ipcell" }, ipShow(a.ip)),
               el("td", {}, el("span", { class: `badge lv-${a.risk_level}` }, `${nice(a.risk_level)} ${a.risk_score}`)),
               el("td", {}, el("span", { class: `badge act-${a.action}` }, nice(a.action))),
               el("td", { class: "hide-sm small muted" }, [...a.types].map(nice).join(", ") || "behaviour"),
@@ -895,12 +937,22 @@
       panel("Logs", `${num(logs.length)} found`, logs.length ? recentList(logs) : el("p", { class: "muted" }, "No log name matches.")),
       panel("Flagged visitors", `${num(ips.length)} found`, ips.length ? el("div", { class: "table-wrap" }, el("table", { class: "t" },
         el("tbody", {}, ips.map((a) => linkRow(`#/inv/${a.last.id}/visitors`,
-          el("td", { class: "ipcell" }, a.ip),
+          el("td", { class: "ipcell" }, ipShow(a.ip)),
           el("td", {}, el("span", { class: `badge lv-${a.risk_level}` }, `${nice(a.risk_level)} ${a.risk_score}`)),
           el("td", { class: "num small muted" }, `${a.logs} log${a.logs > 1 ? "s" : ""}`)))))) : el("p", { class: "muted" }, "No flagged visitor matches."))));
   }
 
-  async function renderAccount() {
+  const ACCOUNT_TABS = [["profile", "Profile"], ["plan", "Plan"], ["security", "Password"], ["settings", "Settings"], ["feedback", "Feedback"], ["delete", "Delete account"]];
+  function accountTabs(tab) {
+    return el("nav", { class: "case-tabs", "aria-label": "Account" }, ACCOUNT_TABS.map(([id, label]) => {
+      const a = el("a", { href: `#/account/${id}`, class: id === "delete" ? "danger-tab" : null }, label);
+      if (id === tab) a.setAttribute("aria-current", "page");
+      return a;
+    }));
+  }
+
+  async function renderAccount(tab = "profile") {
+    if (!ACCOUNT_TABS.some(([id]) => id === tab)) tab = "profile";
     setPage("Account");
     loading();
     const info = await call("/me");
@@ -944,20 +996,292 @@
       } catch (err) { msg.className = "notice error"; msg.textContent = err.message; msg.hidden = false; btn.disabled = false; }
       finally { code.otpReset(); }
     });
-    // The plan across the top; under it, account and trusted addresses (left) next to the password form (right).
-    put(el("div", { class: "account" },
-      planPanel(),
-      el("div", { class: "account-col" },
-      el("section", { class: "panel" }, el("div", { class: "panel-head" }, el("h2", {}, "Your account")),
-        el("dl", { class: "facts" },
-          el("dt", {}, "User name"), el("dd", {}, info.username),
-          el("dt", {}, "E-mail"), el("dd", {}, info.email || "None yet"),
-          el("dt", {}, "Member since"), el("dd", {}, fmtDate(info.created_at)),
-          el("dt", {}, "Last login"), el("dd", {}, fmtDate(info.last_login)),
-          el("dt", {}, "Two-step login"), el("dd", {}, "On, codes by e-mail")),
-        el("p", { class: "note", style: "margin-top:18px" }, "Every login needs your password and a code sent to this e-mail.")),
-      trustedPanel()),
-      el("section", { class: "panel password-panel" }, el("div", { class: "panel-head" }, el("h2", {}, "Change password")), form)));
+    // One tab at a time: Plan, Profile (account facts + trusted addresses), Password, Feedback, Delete account.
+    const profile = el("section", { class: "panel" }, el("div", { class: "panel-head" }, el("h2", {}, "Your account")),
+      el("dl", { class: "facts" },
+        el("dt", {}, "User name"), el("dd", {}, info.username),
+        el("dt", {}, "E-mail"), el("dd", {}, info.email || "None yet"),
+        el("dt", {}, "Member since"), el("dd", {}, fmtDate(info.created_at)),
+        el("dt", {}, "Last login"), el("dd", {}, fmtDate(info.last_login)),
+        el("dt", {}, "Two-step login"), el("dd", {}, "On, codes by e-mail")),
+      el("p", { class: "note", style: "margin-top:18px" }, "Every login needs your password and a code sent to this e-mail."));
+    const body = {
+      plan: () => planPanel(),
+      profile: () => el("div", { class: "account tabbed" }, el("div", { class: "account-col" }, profile, activityPanel(), sessionsPanel()),
+        el("div", { class: "account-col" }, usernamePanel(info), emailPanel(info))),
+      settings: () => { const [left, right] = settingsPanel(); return el("div", { class: "account tabbed" }, el("div", { class: "account-col" }, left), el("div", { class: "account-col" }, right, trustedPanel())); },
+      security: () => el("div", { class: "account-narrow" }, el("section", { class: "panel password-panel" }, el("div", { class: "panel-head" }, el("h2", {}, "Change password")), form)),
+      feedback: () => el("div", { class: "account-narrow" }, feedbackPanel()),
+      delete: () => el("div", { class: "account-narrow" }, deletePanel()),
+    }[tab]();
+    put(accountTabs(tab), body);
+  }
+
+  // Small helpers for the account forms: a notice line that shows ok/error text.
+  function noticeLine() {
+    const m = el("div", { class: "notice", hidden: true, role: "status" });
+    m.say = (kind, text) => { m.className = `notice ${kind}`; m.textContent = text; m.hidden = false; };
+    m.clear = () => { m.hidden = true; };
+    return m;
+  }
+
+  // New user name: the name and the current password.
+  function usernamePanel(info) {
+    const name = el("input", { class: "input", id: "u-name", value: info.username, maxlength: 32, autocomplete: "username", autocapitalize: "none", spellcheck: "false" });
+    const pw = el("input", { class: "input", id: "u-pass", type: "password", autocomplete: "current-password", maxlength: 256 });
+    const msg = noticeLine();
+    const btn = el("button", { class: "btn btn-primary", type: "submit" }, "Save user name");
+    const form = el("form", { class: "form-stack", novalidate: true },
+      el("div", { class: "field-row" },
+        el("div", { class: "field" }, el("label", { for: "u-name" }, "User name"), name),
+        el("div", { class: "field" }, el("label", { for: "u-pass" }, "Your password"), pw)),
+      btn, msg);
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault(); msg.clear(); btn.disabled = true;
+      try {
+        const r = await call("/api/account/username", { method: "POST", json: { username: name.value.trim(), password: pw.value } });
+        pw.value = ""; info.username = r.username;
+        msg.say("ok", "Saved. Use the new name, or your e-mail, to log in.");
+        if (me) me.username = r.username;
+        $("#who-name").textContent = r.username;
+        $("#avatar").textContent = r.username.slice(0, 1).toUpperCase();
+      } catch (err) { msg.say("error", err.message); }
+      btn.disabled = false;
+    });
+    return el("section", { class: "panel" }, el("div", { class: "panel-head" }, el("h2", {}, "Change user name")), form);
+  }
+
+  // New e-mail in two steps: password + new address -> code to the NEW address -> confirm. The old address is told.
+  function emailPanel(info) {
+    const mail = el("input", { class: "input", id: "e-new", type: "email", maxlength: 254, autocomplete: "email", placeholder: "new@example.com" });
+    const pw = el("input", { class: "input", id: "e-pass", type: "password", autocomplete: "current-password", maxlength: 256 });
+    const code = el("input", { class: "input code", id: "e-code", inputmode: "numeric", autocomplete: "one-time-code", maxlength: 7 });
+    const msg = noticeLine();
+    const send = el("button", { class: "btn btn-primary", type: "submit" }, "Send code to the new e-mail");
+    const confirmBtn = el("button", { class: "btn btn-primary", type: "button" }, "Confirm new e-mail");
+    const step2 = el("div", { class: "form-stack", hidden: true },
+      el("div", { class: "field" }, el("label", { for: "e-code" }, "Code from the new e-mail"), code), confirmBtn);
+    const form = el("form", { class: "form-stack", novalidate: true },
+      el("p", { class: "note" }, `Now: ${info.email || "none"}. Codes go to the new address after you confirm it.`),
+      el("div", { class: "field-row" },
+        el("div", { class: "field" }, el("label", { for: "e-new" }, "New e-mail"), mail),
+        el("div", { class: "field" }, el("label", { for: "e-pass" }, "Your password"), pw)),
+      send, step2, msg);
+    otp(code);
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault(); msg.clear(); send.disabled = true;
+      try {
+        const r = await call("/api/account/email/code", { method: "POST", json: { email: mail.value.trim(), password: pw.value } });
+        pw.value = ""; step2.hidden = false;
+        msg.say("ok", `Code sent to ${r.sent_to}. It works for 10 minutes.`);
+        code.otpFocus();
+      } catch (err) { msg.say("error", err.message); }
+      setTimeout(() => { send.disabled = false; }, 30000);
+    });
+    confirmBtn.addEventListener("click", async () => {
+      msg.clear(); confirmBtn.disabled = true;
+      try {
+        const r = await call("/api/account/email", { method: "POST", json: { code: code.value } });
+        info.email = r.email; step2.hidden = true; mail.value = "";
+        msg.say("ok", `Done. Your e-mail is now ${r.email}. We told the old address.`);
+      } catch (err) { msg.say("error", err.message); code.otpReset(); }
+      confirmBtn.disabled = false;
+    });
+    return el("section", { class: "panel" }, el("div", { class: "panel-head" }, el("h2", {}, "Change e-mail")), form);
+  }
+
+  // What this account has done so far (from the saved investigations).
+  function activityPanel() {
+    const body = el("dl", { class: "facts" }, el("dt", {}, "Loading…"), el("dd", {}, ""));
+    call("/api/stats").then((st) => {
+      const flagged = Object.entries(st.levels || {}).filter(([l]) => l !== "none").reduce((n, [, v]) => n + v, 0);
+      const blocked = (st.actions && st.actions.block) || 0;
+      body.replaceChildren(
+        el("dt", {}, "Saved investigations"), el("dd", {}, num(st.investigations || 0)),
+        el("dt", {}, "Flagged visitors"), el("dd", {}, num(flagged)),
+        el("dt", {}, "Visitors to block"), el("dd", {}, num(blocked)));
+    }).catch(() => body.replaceChildren(el("dd", { class: "muted" }, "Could not load.")));
+    return el("section", { class: "panel" }, el("div", { class: "panel-head" }, el("h2", {}, "Your activity")), body);
+  }
+
+  // Sign out on every device, e.g. after using a shared computer.
+  function sessionsPanel() {
+    const btn = el("button", { class: "btn btn-ghost", type: "button" }, "Sign out on all devices");
+    const msg = noticeLine();
+    btn.addEventListener("click", async () => {
+      btn.disabled = true;
+      try { await call("/api/account/logout-all", { method: "POST" }); location.replace("/login"); }
+      catch (err) { msg.say("error", err.message); btn.disabled = false; }
+    });
+    return el("section", { class: "panel" }, el("div", { class: "panel-head" }, el("h2", {}, "Devices")),
+      el("div", { class: "form-stack" },
+        el("p", { class: "note" }, "Logged in on a shared or lost computer? This ends every login of this account, this one too."), btn, msg));
+  }
+
+  // Settings kept in this browser: the default detection mode and desktop notifications.
+  /** A drop-down list in the site's style (the browser's own <select> list can't be styled).
+   *  Returns the button; read or set its .value, toggle .disabled. Keyboard: arrows, Enter, Escape. */
+  function dropdown(id, label, options, value, onChange) {
+    const text = el("span", { class: "dd-text" });
+    const btn = el("button", { class: "dd-btn", type: "button", id, "aria-haspopup": "listbox", "aria-expanded": "false", "aria-label": label }, text,
+      el("span", { class: "dd-arrow", "aria-hidden": "true" }));
+    const list = el("ul", { class: "dd-list", role: "listbox", hidden: true });
+    const wrap = el("div", { class: "dd" }, btn, list);
+    let current = value, active = 0;
+    const items = options.map(([v, t], i) => {
+      const li = el("li", { role: "option", "data-value": v }, t);
+      li.addEventListener("mousedown", (e) => e.preventDefault());
+      li.addEventListener("click", () => pick(i));
+      li.addEventListener("mousemove", () => mark(i));
+      list.append(li);
+      return li;
+    });
+    const show = () => {
+      const i = options.findIndex(([v]) => v === current);
+      text.textContent = options[i < 0 ? 0 : i][1];
+      items.forEach((li, j) => li.setAttribute("aria-selected", String(j === i)));
+    };
+    const mark = (i) => { active = i; items.forEach((li, j) => li.classList.toggle("active", j === i)); };
+    const close = () => { list.hidden = true; btn.setAttribute("aria-expanded", "false"); document.removeEventListener("click", outside, true); };
+    const outside = (e) => { if (!wrap.contains(e.target)) close(); };
+    const open = () => {
+      list.hidden = false; btn.setAttribute("aria-expanded", "true");
+      mark(Math.max(0, options.findIndex(([v]) => v === current)));
+      document.addEventListener("click", outside, true);
+    };
+    function pick(i) {
+      close(); btn.focus();
+      const v = options[i][0];
+      if (v === current) return;
+      current = v; show(); onChange(v);
+    }
+    btn.addEventListener("click", () => (list.hidden ? open() : close()));
+    btn.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") { close(); return; }
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        if (list.hidden) { open(); return; }
+        mark((active + (e.key === "ArrowDown" ? 1 : options.length - 1)) % options.length);
+      } else if ((e.key === "Enter" || e.key === " ") && !list.hidden) { e.preventDefault(); pick(active); }
+    });
+    btn.addEventListener("blur", () => setTimeout(() => { if (!wrap.contains(document.activeElement)) close(); }, 0));
+    show();
+    Object.defineProperties(wrap, {
+      value: { get: () => current, set: (v) => { current = v; show(); } },
+      disabled: { get: () => btn.disabled, set: (d) => { btn.disabled = d; if (d) close(); } },
+    });
+    return wrap;
+  }
+
+  function settingsPanel() {
+    const radios = Object.entries(MODES).map(([k, [label, text]]) => {
+      const r = el("input", { type: "radio", name: "set-mode", value: k });
+      r.checked = mode === k;
+      r.addEventListener("change", () => { setMode(k); saved.textContent = "Saved."; });
+      return el("label", { class: "check setting" }, r, el("span", {}, el("b", {}, label), " ", el("span", { class: "muted small" }, text)));
+    });
+    const saved = el("span", { class: "small muted" });
+    const notifState = () => !("Notification" in window) ? "Not supported in this browser."
+      : Notification.permission === "granted" ? "On. You get a desktop notice when an investigation ends while the tab is hidden."
+      : Notification.permission === "denied" ? "Blocked in the browser settings for this site." : "Off.";
+    const notifText = el("p", { class: "note" }, notifState());
+    const notifBtn = el("button", { class: "btn btn-ghost btn-small", type: "button" }, "Turn on desktop notifications");
+    notifBtn.hidden = !("Notification" in window) || Notification.permission !== "default";
+    notifBtn.addEventListener("click", async () => {
+      try { await Notification.requestPermission(); } catch { /* not supported */ }
+      notifText.textContent = notifState(); notifBtn.hidden = Notification.permission !== "default";
+    });
+    const toggle = (text, on, change) => {
+      const box = el("input", { type: "checkbox" });
+      box.checked = on;
+      box.addEventListener("change", () => { change(box.checked); saved.textContent = "Saved."; });
+      return el("label", { class: "check setting" }, box, el("span", {}, text));
+    };
+    const saveToggle = toggle("Save every new investigation to my account",
+      saveByDefault(), (on) => { try { localStorage.setItem("aai-save", on ? "1" : "0"); } catch { /* private mode */ } });
+    const slimToggle = toggle("Compact sidebar (icons only)", $("#shell").classList.contains("slim"),
+      (on) => { if ($("#shell").classList.contains("slim") !== on) $("#collapse").click(); });
+    const dataBtn = el("a", { class: "btn btn-ghost btn-small", href: "/api/account/export", download: "talon-my-data.json" }, "Download my data");
+    // A row of small radio choices, kept in this browser under `key`.
+    const choices = (key, fallback, options, after) => {
+      const name = `set-${key}`;
+      return el("div", { class: "set-row", role: "radiogroup" }, options.map(([value, label]) => {
+        const r = el("input", { type: "radio", name, value });
+        r.checked = pref(key, fallback) === value;
+        r.addEventListener("change", () => { setPref(key, value); if (after) after(value); saved.textContent = "Saved."; });
+        return el("label", { class: "check setting" }, r, el("span", {}, label));
+      }));
+    };
+    // Auto-delete is kept on the server (backend/app/accounts.py), so it works on every device.
+    const keepMsg = el("span", { class: "small muted" });
+    const keep = dropdown("set-keep", "Delete saved investigations",
+      [["0", "Never"], ["30", "After 30 days"], ["90", "After 90 days"], ["365", "After 1 year"]], "0", async (value) => {
+        keep.disabled = true; keepMsg.textContent = "";
+        try {
+          const r = await api("/api/account/settings", { method: "POST", json: { retention_days: Number(value) } });
+          keepMsg.textContent = r.removed ? `Saved. ${num(r.removed)} older investigation${r.removed === 1 ? " was" : "s were"} deleted.` : "Saved.";
+          if (r.removed) refreshSide();
+        } catch (err) { keepMsg.textContent = err.message; }
+        keep.disabled = false;
+      });
+    keep.disabled = true;
+    call("/api/account/settings").then((r) => { keep.value = String(r.retention_days); keep.disabled = false; })
+      .catch(() => { keepMsg.textContent = "Could not load this setting. Reload the page and try again."; });
+    const maskToggle = toggle("Hide the last part of each IP address on screen (203.0.113.xxx)",
+      pref("aai-mask", "0") === "1", (on) => setPref("aai-mask", on ? "1" : "0"));
+    const calmToggle = toggle("Reduce motion (no falcon animation, fades or moving effects)",
+      pref("aai-calm", "0") === "1", (on) => { setPref("aai-calm", on ? "1" : "0"); document.documentElement.classList.toggle("calm", on); });
+    const tz = choices("aai-tz", "local", [["local", `This device (${Intl.DateTimeFormat().resolvedOptions().timeZone || "local time"})`], ["utc", "UTC"]]);
+    const invTab = choices("aai-invtab", "summary", [["summary", "Summary"], ["visitors", "Visitors"]]);
+    const blockFmt = choices("aai-blockfmt", "nginx", Object.entries(BLOCK_FORMATS).map(([k, [n]]) => [k, n]));
+    // Two columns: what is analysed and kept on the left; how it looks, block lists and notices on the right.
+    const left = el("section", { class: "panel" },
+      el("div", { class: "form-stack" },
+        el("h3", { class: "set-h" }, "Default detection mode"),
+        el("p", { class: "note" }, "Used on the New investigation page. You can still change it there for one log."),
+        ...radios, saved,
+        el("h3", { class: "set-h" }, "Investigations"), saveToggle,
+        el("p", { class: "note" }, "Untick it to look at a log without keeping the result."),
+        el("div", { class: "set-line" }, el("span", {}, "Delete saved investigations"), keep, keepMsg),
+        el("p", { class: "note" }, "Older ones are deleted for good, with your answers on them. This setting is kept on your account, so it works on every device."),
+        el("span", { class: "set-label" }, "Open an investigation on"), invTab,
+        el("h3", { class: "set-h" }, "Desktop notifications"), notifText, notifBtn,
+        el("h3", { class: "set-h" }, "Your data"),
+        el("p", { class: "note" }, "One JSON file with your account, every saved investigation, your trusted addresses and your feedback."),
+        dataBtn));
+    const right = el("section", { class: "panel" },
+      el("div", { class: "form-stack" },
+        el("h3", { class: "set-h" }, "Display"), maskToggle,
+        el("p", { class: "note" }, "Handy when you share your screen. Copied block lists still have the full addresses."),
+        el("span", { class: "set-label" }, "Show times in"), tz,
+        calmToggle, slimToggle,
+        el("h3", { class: "set-h" }, "Attackers"),
+        el("span", { class: "set-label" }, "Block list format"), blockFmt,
+        el("p", { class: "note" }, "Apart from auto-delete, these settings are kept in this browser.")));
+    return [left, right];
+  }
+
+  // Delete the account and everything saved in it. Needs the password (backend/app/accounts.py).
+  function deletePanel() {
+    const pw = el("input", { class: "input", id: "d-pass", type: "password", autocomplete: "current-password", maxlength: 256 });
+    const msg = el("div", { class: "notice", hidden: true, role: "alert" });
+    const btn = el("button", { class: "btn btn-danger", type: "submit" }, "Delete my account");
+    const form = el("form", { class: "form-stack", novalidate: true },
+      el("p", { class: "note" }, "This deletes your account and every saved investigation. It cannot be undone. Your uploaded logs are not stored, so there is nothing else to remove."),
+      el("div", { class: "field" }, el("label", { for: "d-pass" }, "Your password"), pw), btn, msg);
+    let armed = false;
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      msg.hidden = true;
+      if (!pw.value) { msg.className = "notice error"; msg.textContent = "Type your password to confirm."; msg.hidden = false; return; }
+      if (!armed) { armed = true; btn.textContent = "Click again to delete for good"; setTimeout(() => { armed = false; btn.textContent = "Delete my account"; }, 5000); return; }
+      btn.disabled = true;
+      try {
+        await api("/api/account", { method: "DELETE", json: { password: pw.value } });
+        location.replace("/");
+      } catch (err) { msg.className = "notice error"; msg.textContent = err.message; msg.hidden = false; btn.disabled = false; armed = false; btn.textContent = "Delete my account"; }
+    });
+    return el("section", { class: "panel danger-panel" }, el("div", { class: "panel-head" }, el("h2", {}, "Delete account")), form);
   }
 
   // The account's plan (Free / Pro / Partner, backend/app/plans.py) and how much of it is used this month.
@@ -991,6 +1315,40 @@
         p.plan === "free" ? el("p", { class: "note" }, "Need more? Pro has 6x the logs, up to 50 MB each.") : "");
     }).catch((err) => { body.replaceChildren(el("div", { class: "notice error" }, err.message)); });
     return el("section", { class: "panel plan-panel" }, el("div", { class: "panel-head" }, el("h2", {}, "Your plan")), body);
+  }
+
+  // A free comment and a 1-5 rating, from the Account page.
+  function feedbackPanel() {
+    const text = el("textarea", { class: "input", rows: 4, maxlength: 1000, placeholder: "What worked, what did not, what is missing?", "aria-label": "Your feedback" });
+    // Five stars; click a star to rate, click the same star again to clear (the rating is optional).
+    let stars = 0;
+    const starBtns = [1, 2, 3, 4, 5].map((n) => el("button", { class: "star", type: "button", "aria-label": `${n} of 5 stars`, "aria-pressed": "false" }, "\u2605"));
+    const paint = (upTo) => starBtns.forEach((b, i) => { b.classList.toggle("on", i < upTo); b.setAttribute("aria-pressed", String(i < stars)); });
+    starBtns.forEach((b, i) => {
+      b.addEventListener("click", () => { stars = stars === i + 1 ? 0 : i + 1; paint(stars); });
+      b.addEventListener("mouseenter", () => paint(i + 1));
+    });
+    const rating = el("div", { class: "stars", role: "group", "aria-label": "Rating, optional" }, starBtns);
+    rating.addEventListener("mouseleave", () => paint(stars));
+    const msg = el("div", { class: "notice", hidden: true, role: "status" });
+    const btn = el("button", { class: "btn btn-primary", type: "submit" }, "Send feedback");
+    const consent = el("input", { type: "checkbox" });
+    const form = el("form", { class: "form-stack", novalidate: true }, text,
+      el("div", { class: "fb-row fb-rate" }, el("span", { class: "small muted" }, "Your rating:"), rating),
+      el("div", { class: "fb-foot" },
+        el("label", { class: "check setting" }, consent, el("span", {}, "OK to use my feedback to improve TALON")), btn), msg);
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      msg.hidden = true;
+      btn.disabled = true;
+      try {
+        await call("/api/feedback", { method: "POST", json: { verdict: "comment", note: text.value, rating: stars || null, consent: consent.checked } });
+        text.value = ""; stars = 0; paint(0); consent.checked = false;
+        msg.className = "notice ok"; msg.textContent = "Thank you. We read every message."; msg.hidden = false;
+      } catch (err) { msg.className = "notice error"; msg.textContent = err.message; msg.hidden = false; }
+      btn.disabled = false;
+    });
+    return el("section", { class: "panel" }, el("div", { class: "panel-head" }, el("h2", {}, "Send feedback")), form);
   }
 
   // Addresses this account trusts (office NAT, own proxy, monitoring). Their visitors are still scored and

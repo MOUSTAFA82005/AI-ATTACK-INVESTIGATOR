@@ -33,6 +33,8 @@ SUBJECTS = {
     "change": "Your code to change the password",
     "exists": "Someone tried to sign up with your e-mail",
     "changed": "Your password was changed",
+    "email": "Your code to change the e-mail address",
+    "email_changed": "The e-mail address of your account was changed",
 }
 LINES = {
     "login": "Use this code to finish logging in.",
@@ -46,9 +48,14 @@ LINES = {
         "The password of your account was just changed and every login was ended. "
         "If you did not do this, ask the project team to lock the account now."
     ),
+    "email": "Use this code to make this the new e-mail address of your account.",
+    "email_changed": (
+        "The e-mail address of your account was just changed to another address, and codes now go there. "
+        "If you did not do this, ask the project team to lock the account now."
+    ),
 }
 # Purposes that carry no code: the e-mail only tells the owner that something happened.
-NOTICES = {"exists", "changed"}
+NOTICES = {"exists", "changed", "email_changed"}
 
 
 TITLES = {
@@ -57,6 +64,8 @@ TITLES = {
     "change": "Change your password",
     "exists": "You already have an account",
     "changed": "Your password was changed",
+    "email": "Confirm your new e-mail",
+    "email_changed": "Your e-mail was changed",
 }
 LOGO = Path(__file__).with_name("assets") / "mail-logo.png"
 

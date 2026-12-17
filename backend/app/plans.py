@@ -49,7 +49,7 @@ PLANS = {
         "max_upload_mb": 50,
         "max_saved": 500,
         "features": ["6x the logs of Free", "Logs up to 50 MB", "Saved cases and attackers list",
-                     "Alerts and block lists"],
+                     "Ready block lists"],
     },
     "partner": {
         "name": "Partner",
@@ -59,8 +59,7 @@ PLANS = {
         "logs_per_week": 500,
         "max_upload_mb": 50,
         "max_saved": 500,
-        "features": ["About 3x the logs of Pro", "Self-hosted: logs never leave you", "Many websites in one account",
-                     "Documented API"],
+        "features": ["About 3x the logs of Pro", "For teams that check logs from many sites"],
     },
 }
 DEFAULT_PLAN = "free"

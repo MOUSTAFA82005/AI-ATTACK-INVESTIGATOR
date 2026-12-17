@@ -47,3 +47,7 @@
 .code-links { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 6px; }
 .btn-link:disabled { color: var(--muted); cursor: default; opacity: .6; }
 .hint .sent-to { color: var(--text); font-weight: 600; }
+
+/* Sign-up: agree to the Terms and the Privacy Policy */
+label.check { display: flex; gap: 8px; align-items: center; font-size: 14px; color: var(--muted); cursor: pointer; margin: 4px 0 14px; line-height: 1.4; }
+label.check a { color: var(--text); text-decoration: underline; }

@@ -107,6 +107,8 @@
   // Live password checklist on sign-up (the server checks the same rules).
   const signupRules = passwordMeter($("#s-pass"), () => [$("#s-name").value.trim(), $("#s-user").value.trim()]);
   $("#s-rules").replaceWith(signupRules);
+  // Closed beta: the server says whether sign-up needs an invite code.
+  api("/api/signup-info").then((i) => { if (i.invite_only) { $("#s-invite").required = true; resizeCard(() => { $("#s-invite-row").hidden = false; }); } }).catch(() => {});
   for (const id of ["#s-name", "#s-user"]) $(id).addEventListener("input", () => signupRules.redraw());
 
   $("#v-signup").addEventListener("submit", (e) => {
@@ -115,8 +117,9 @@
     busy(f, async () => {
       const weak = passwordRules($("#s-pass").value, $("#s-name").value.trim(), $("#s-user").value.trim()).find(([, ok]) => !ok);
       if (weak) throw new Error(`The password needs: ${weak[0].toLowerCase()}.`);
+      if (!$("#s-agree").checked) throw new Error("Please agree to the Terms and the Privacy Policy.");
       if ($("#s-pass").value !== $("#s-pass2").value) throw new Error("The two passwords are different.");
-      const r = await api("/signup", { method: "POST", json: { username: $("#s-name").value.trim(), email: $("#s-user").value.trim(), password: $("#s-pass").value } });
+      const r = await api("/signup", { method: "POST", json: { username: $("#s-name").value.trim(), email: $("#s-user").value.trim(), password: $("#s-pass").value, accept_terms: true, invite: $("#s-invite").value.trim() } });
       $("#s-pass").value = $("#s-pass2").value = "";
       ticket = r.ticket;
       $("#s-code").otpReset();

@@ -57,14 +57,39 @@ const nice = (x) => NICE[x] || String(x ?? "").replace(/_/g, " ").replace(/^./, 
 const num = (x) => (x ?? 0).toLocaleString("en");
 const pct = (x, d = 1) => `${(100 * (x || 0)).toFixed(d)}%`;
 
+/** Display settings kept in this browser (Account > Settings). */
+function pref(key, fallback) {
+  try { return localStorage.getItem(key) ?? fallback; } catch { return fallback; }
+}
+function setPref(key, value) {
+  try { localStorage.setItem(key, value); } catch { /* private mode */ }
+}
+const useUtc = () => pref("aai-tz", "local") === "utc";
+
+/** An address as shown on screen. With "Hide part of each IP" on, the last part is hidden
+ *  (203.0.113.xxx, 2001:db8:85a3:xxxx). Copied block lists, search and feedback still use the full address. */
+function ipShow(ip) {
+  if (!ip || pref("aai-mask", "0") !== "1") return ip;
+  const s = String(ip);
+  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(s)) return s.replace(/\.\d{1,3}$/, ".xxx");
+  if (s.includes(":")) return s.split(":").filter(Boolean).slice(0, 3).join(":") + ":xxxx";
+  return s;
+}
+
 function fmtDate(sec) {
   if (!sec) return "–";
-  return new Date(sec * 1000).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+  const opts = { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" };
+  if (useUtc()) return new Date(sec * 1000).toLocaleString("en-GB", { ...opts, timeZone: "UTC" }) + " UTC";
+  return new Date(sec * 1000).toLocaleString("en-GB", opts);
 }
+/** "YYYY-MM-DD HH:MM:SS", in this device's time zone or UTC (Account > Settings). */
 function fmtTime(iso) {
   if (!iso) return "–";
   const d = new Date(iso);
-  return isNaN(d) ? String(iso) : d.toISOString().replace("T", " ").slice(0, 19);
+  if (isNaN(d)) return String(iso);
+  if (useUtc()) return d.toISOString().replace("T", " ").slice(0, 19);
+  const p = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
 }
 
 /** Turn a code <input> into six boxes, one digit each. The original input stays the form's value

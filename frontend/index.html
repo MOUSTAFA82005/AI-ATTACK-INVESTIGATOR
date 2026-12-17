@@ -7,9 +7,9 @@
 <title>TALON INVESTIGATOR · Find the attacks in your web logs</title>
 <meta name="description" content="Upload a web server access log. TALON INVESTIGATOR finds the attacks, follows each attacker, and tells you what to block and how to fix it.">
 <link rel="icon" href="/static/img/icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/static/css/base.css">
+<link rel="stylesheet" href="/static/css/base.css?v=beta13">
 <link rel="stylesheet" href="/static/css/landing.css">
-<script src="/static/js/fx.js" defer></script>
+<script src="/static/js/fx.js?v=beta13" defer></script>
 <script src="/static/js/falcon.js" defer></script>
 <script src="/static/js/landing.js" defer></script>
 </head>
@@ -52,7 +52,7 @@
         <a class="btn btn-ghost btn-lg" href="#how">See how it works</a>
       </div>
       <ul class="hero-trust reveal" data-d=".32">
-        <li>Runs on your own machine</li>
+        <li>Raw log never stored, delete anytime</li>
         <li>Two-step login by e-mail</li>
         <li>Works on sites it never saw</li>
       </ul>
@@ -286,7 +286,7 @@
         <li class="glass lit reveal" data-d=".12"><b>Passwords never stored</b><span>Only a salted scrypt hash. Five wrong tries lock the address for a minute.</span></li>
         <li class="glass lit reveal" data-d=".18"><b>Private results</b><span>Every saved investigation belongs to one user. Nobody else can open it.</span></li>
         <li class="glass lit reveal" data-d=".24"><b>Attack payloads stay text</b><span>Log content is never run as code in the browser, and the page allows scripts from this server only.</span></li>
-        <li class="glass lit reveal" data-d=".3"><b>Logs stay on your machine</b><span>No cloud upload, no outside fonts or scripts. It works offline.</span></li>
+        <li class="glass lit reveal" data-d=".3"><b>Your log is not kept</b><span>The file is analysed in memory and not saved. Only the result, with passwords and tokens masked, is stored in your account until you delete it. No outside fonts, scripts or trackers.</span></li>
       </ul>
     </div>
   </section>
@@ -321,7 +321,7 @@
           <li>30 logs every 5 hours, 150 a week</li>
           <li>Logs up to 50 MB</li>
           <li>500 saved investigations and the attackers list</li>
-          <li>Alerts and ready block lists</li>
+          <li>Ready block lists for Nginx, Apache and iptables</li>
         </ul>
         <a class="btn btn-primary" href="/signup">Start with Free, upgrade later</a>
       </article>
@@ -331,9 +331,8 @@
         <p class="plan-price"><strong>$100</strong> / month</p>
         <ul>
           <li>Everything in Pro, with 100 logs every 5 hours, 500 a week</li>
-          <li>Self-hosted: runs on your server, logs never leave you</li>
-          <li>Many websites in one account</li>
-          <li>Documented API for your tools</li>
+          <li>For teams that check logs from many sites</li>
+          <li>Several websites in one account and an API are planned, not available yet</li>
         </ul>
         <a class="btn btn-ghost" href="/signup">Create account</a>
       </article>
@@ -355,7 +354,7 @@
       <details class="glass reveal" data-d=".1"><summary>Which log formats can I upload?</summary>
         <p>Nginx and Apache combined, JSON lines, IIS and W3C. If the log has request bodies, they are used too.</p></details>
       <details class="glass reveal" data-d=".15"><summary>Does my log leave my computer?</summary>
-        <p>No. Everything runs on the machine that hosts the dashboard. There are no outside scripts, fonts or trackers.</p></details>
+        <p>Yes, you upload it to this server. It is analysed in memory and the raw file is not saved. Only the masked result is stored in your account, and you can delete it or your whole account at any time. There are no outside scripts, fonts or trackers.</p></details>
       <details class="glass reveal" data-d=".2"><summary>How was it tested fairly?</summary>
         <p>The test logs were sealed by hash before training, the decision rule was written down first, and the frozen models were run on them once. Nothing was tuned after.</p></details>
     </div>
@@ -406,6 +405,8 @@
           <a href="#security">How we protect data</a>
           <a href="/login">Log in</a>
           <a href="/signup">Create account</a>
+          <a href="/privacy">Privacy Policy</a>
+          <a href="/terms">Terms of Use</a>
         </div>
         <div>
           <h4>Open source</h4>

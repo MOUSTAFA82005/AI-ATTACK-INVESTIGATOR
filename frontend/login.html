@@ -5,12 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Log in · TALON INVESTIGATOR</title>
 <link rel="icon" href="/static/img/icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/static/css/base.css">
-<link rel="stylesheet" href="/static/css/auth.css">
-<script src="/static/js/fx.js" defer></script>
+<link rel="stylesheet" href="/static/css/base.css?v=beta13">
+<link rel="stylesheet" href="/static/css/auth.css?v=beta12">
+<script src="/static/js/fx.js?v=beta13" defer></script>
 <script src="/static/js/falcon.js" defer></script>
-<script src="/static/js/ui.js" defer></script>
-<script src="/static/js/auth.js" defer></script>
+<script src="/static/js/ui.js?v=beta13" defer></script>
+<script src="/static/js/auth.js?v=beta12" defer></script>
 </head>
 <body>
 <div class="auth">
@@ -79,6 +79,9 @@
             <input class="input" id="s-pass2" type="password" autocomplete="new-password" required maxlength="256"></div>
         </div>
         <div id="s-rules"></div>
+        <div class="field" id="s-invite-row" hidden><label for="s-invite">Invite code</label>
+          <input class="input" id="s-invite" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="64" placeholder="TALON-XXXX-XXXX"></div>
+        <label class="check"><input type="checkbox" id="s-agree" required> <span>I agree to the <a href="/terms" target="_blank" rel="noopener">Terms</a> and the <a href="/privacy" target="_blank" rel="noopener">Privacy Policy</a>.</span></label>
         <button class="btn btn-primary btn-wide" type="submit">Send the code</button>
         <div class="notice" role="alert" hidden></div>
       </form>
