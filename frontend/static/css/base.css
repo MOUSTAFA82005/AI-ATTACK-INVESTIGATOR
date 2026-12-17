@@ -249,10 +249,10 @@ body::before, body::after { content: none; display: none; }
 
 /* Night teal: red = the falcon eye and danger, teal = clean and links, orange = medium risk only. */
 :root {
-  --c-teal: #4fb8c9; --c-orange: #f2994a;
-  --clean: var(--c-teal); --clean-soft: rgba(79, 184, 201, .13);
+  --c-teal: #3e9fb0; --c-orange: #f2994a;
+  --clean: var(--c-teal); --clean-soft: rgba(62, 159, 176, .13);
   --lv-medium: var(--c-orange); --lv-none: var(--c-teal);
-  --focus: 0 0 0 3px rgba(79, 184, 201, .35);
+  --focus: 0 0 0 3px rgba(62, 159, 176, .35);
 }
 a { color: var(--c-teal); }
 /* Night teal: checked boxes and radios use teal with a dark tick (white on near-white was invisible). */
@@ -263,8 +263,8 @@ input[type="checkbox"]:checked {
 input[type="radio"]:checked { border-color: var(--c-teal); background-image: radial-gradient(circle, var(--c-teal) 0 4px, transparent 4.5px); }
 input[type="checkbox"]:focus-visible, input[type="radio"]:focus-visible { box-shadow: var(--focus); }
 /* Night teal: interactive accent (focus, hover, active icons, small links) is teal; buttons stay bone. */
-:root { --accent: var(--c-teal); --accent-soft: rgba(79, 184, 201, .1); }
-.otp-box:focus { box-shadow: 0 0 0 4px rgba(79, 184, 201, .2); }
+:root { --accent: var(--c-teal); --accent-soft: rgba(62, 159, 176, .1); }
+.otp-box:focus { box-shadow: 0 0 0 4px rgba(62, 159, 176, .2); }
 /* Night teal: the falcon eye is red on a threat, teal when safe or scanning (no white glow). */
 .falcon[data-state="safe"] .f-iris, .falcon[data-state="safe"] .f-glow { fill: var(--c-teal); }
 .falcon[data-state="safe"] .f-glow { opacity: .55; }

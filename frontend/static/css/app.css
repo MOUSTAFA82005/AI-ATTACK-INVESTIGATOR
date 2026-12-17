@@ -580,10 +580,10 @@ label.check.setting { align-items: center; gap: 8px; color: var(--text); font-si
 
 /* Night teal: medium risk is orange, clean is teal. */
 .lv-medium { color: var(--c-orange); background: rgba(242, 153, 74, .14); box-shadow: none; }
-.lv-none { color: var(--c-teal); background: rgba(79, 184, 201, .12); box-shadow: none; }
+.lv-none { color: var(--c-teal); background: rgba(62, 159, 176, .12); box-shadow: none; }
 .act-rate_limit { color: var(--c-orange); }
 /* Bars: soft teal gradient for attack types, soft grey for stages. */
-.hbar-fill:not(.stage) { background: linear-gradient(90deg, rgba(79,184,201,.35), #4fb8c9); }
+.hbar-fill:not(.stage) { background: linear-gradient(90deg, rgba(62, 159, 176,.35), #3e9fb0); }
 .hbar-fill.stage { background: linear-gradient(90deg, rgba(236,243,242,.15), rgba(236,243,242,.45)); }
 .mode label:has(input:checked) { border-color: var(--c-teal); box-shadow: inset 0 0 0 1px var(--c-teal); background: var(--clean-soft); }
 /* Red brand: the current page and the open tab are marked in red. */
