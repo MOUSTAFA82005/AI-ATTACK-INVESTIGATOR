@@ -265,3 +265,8 @@ input[type="checkbox"]:focus-visible, input[type="radio"]:focus-visible { box-sh
 /* Night teal: interactive accent (focus, hover, active icons, small links) is teal; buttons stay bone. */
 :root { --accent: var(--c-teal); --accent-soft: rgba(79, 184, 201, .1); }
 .otp-box:focus { box-shadow: 0 0 0 4px rgba(79, 184, 201, .2); }
+/* Night teal: the falcon eye is red on a threat, teal when safe or scanning (no white glow). */
+.falcon[data-state="safe"] .f-iris, .falcon[data-state="safe"] .f-glow { fill: var(--c-teal); }
+.falcon[data-state="safe"] .f-glow { opacity: .55; }
+.falcon[data-state="scan"] .f-iris, .falcon[data-state="scan"] .f-glow { fill: var(--c-teal); }
+.falcon[data-state="sleep"] .f-iris, .falcon[data-state="sleep"] .f-glow { fill: var(--faint); }

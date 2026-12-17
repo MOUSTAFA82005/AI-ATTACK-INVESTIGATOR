@@ -384,3 +384,6 @@ main > section:not(.hero):not(.marquee):not(.stats) { margin-top: 140px; }
 
 /* Night teal: the key headline word takes the falcon-eye red. */
 .grad-text { color: var(--c-eye); -webkit-text-fill-color: var(--c-eye); }
+/* Night teal: the shield falcon's eye goes red (attack seen) to teal (handled). */
+@keyframes eye-fill { 0%, 30% { fill: #e5484d; } 45%, 85% { fill: #4fb8c9; } 100% { fill: #e5484d; } }
+@keyframes eye-glow { 0%, 30% { fill: #e5484d; opacity: .4; } 45%, 85% { fill: #4fb8c9; opacity: .55; } 100% { fill: #e5484d; opacity: .4; } }
