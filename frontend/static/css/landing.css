@@ -387,3 +387,7 @@ main > section:not(.hero):not(.marquee):not(.stats) { margin-top: 140px; }
 /* Night teal: the shield falcon's eye goes red (attack seen) to teal (handled). */
 @keyframes eye-fill { 0%, 30% { fill: #e5484d; } 45%, 85% { fill: #4fb8c9; } 100% { fill: #e5484d; } }
 @keyframes eye-glow { 0%, 30% { fill: #e5484d; opacity: .4; } 45%, 85% { fill: #4fb8c9; opacity: .55; } 100% { fill: #e5484d; opacity: .4; } }
+/* Hero log card sits a little higher, closer to the falcon's eye; its chips move with it. */
+.hero-visual .tape { position: relative; top: -24px; }
+.chip-a { top: -78px; }
+.chip-b, .chip-c { bottom: -34px; }
