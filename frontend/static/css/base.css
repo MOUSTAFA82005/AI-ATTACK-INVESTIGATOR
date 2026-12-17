@@ -273,3 +273,5 @@ input[type="checkbox"]:focus-visible, input[type="radio"]:focus-visible { box-sh
 /* Red brand: primary buttons take the falcon-eye red (danger stays readable: Delete is a red outline only). */
 .btn-primary { background: var(--c-eye); color: #fff; }
 .btn-primary:hover { background: #d63c41; }
+/* Critical is a deeper crimson so it reads apart from High (brand red). */
+:root { --c-crimson: #b8202f; --lv-critical: var(--c-crimson); }

@@ -590,3 +590,4 @@ label.check.setting { align-items: center; gap: 8px; color: var(--text); font-si
 .side-nav a[aria-current="page"] { background: rgba(229, 72, 77, .12); }
 .side-nav a[aria-current="page"] svg { color: var(--c-eye); }
 .case-tabs a[aria-current="page"] { background: rgba(229, 72, 77, .14); color: #ff8a8e; }
+.lv-critical { color: #fff; background: var(--c-crimson); }
