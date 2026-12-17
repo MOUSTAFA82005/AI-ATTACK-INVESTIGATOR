@@ -284,3 +284,11 @@ input[type="checkbox"]:focus-visible, input[type="radio"]:focus-visible { box-sh
 .toast-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--clean); flex: none; }
 .toast.bad .toast-dot { background: var(--threat); }
 .calm .toast { transition: none; }
+
+/* Slim scrollbars everywhere (no grey system bar with arrows) */
+* { scrollbar-width: thin; scrollbar-color: rgba(236, 243, 242, .16) transparent; }
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: rgba(236, 243, 242, .14); border-radius: 8px; border: 2px solid transparent; background-clip: padding-box; }
+::-webkit-scrollbar-thumb:hover { background-color: rgba(236, 243, 242, .28); }
+::-webkit-scrollbar-button { display: none; height: 0; width: 0; }

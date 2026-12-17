@@ -387,7 +387,7 @@ dl.facts dd { margin: 0; }
                border-radius: var(--r-l); background: rgba(24, 25, 29, .92); animation: rise .25s var(--ease); }
 .notif-panel[hidden] { display: none; }
 .notif-head { display: flex; align-items: center; justify-content: space-between; padding: 10px 12px 12px; border-bottom: 1px solid var(--line); margin-bottom: 6px; }
-.notif-list { max-height: 420px; overflow-y: auto; display: grid; gap: 2px; }
+.notif-list { max-height: 420px; overflow-y: auto; display: grid; gap: 6px; padding-right: 4px; }
 .notif-item { display: flex; gap: 12px; padding: 12px; border-radius: var(--r-m); color: var(--muted); text-decoration: none; }
 .notif-item:hover { background: rgba(236, 243, 242, .06); }
 .notif-item.unread { background: rgba(236, 243, 242, .08); color: var(--text); }
@@ -415,7 +415,7 @@ dl.facts dd { margin: 0; }
   .top-search kbd { display: none; }
 }
 /* Notifications page and the "See all" link in the bell panel. */
-.notif-page { display: grid; gap: 4px; padding: 10px; }
+.notif-page { display: grid; gap: 8px; padding: 10px; }
 .notif-page .notif-item { padding: 14px 16px; }
 .notif-page .nt { font-size: 14px; }
 .notif-page .nt strong { font-size: 15px; }
