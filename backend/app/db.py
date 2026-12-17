@@ -47,6 +47,12 @@ CREATE TABLE IF NOT EXISTS usage (
     at         REAL NOT NULL               -- one row per analysed log (/investigate or /analyze), for plan limits
 );
 CREATE INDEX IF NOT EXISTS usage_user ON usage(user_id, at);
+CREATE TABLE IF NOT EXISTS usage_windows (
+    user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    wid        TEXT NOT NULL,              -- 'session' (5 hours) or 'week' (see backend/app/plans.py)
+    started_at REAL NOT NULL,              -- the first log of the current window; the window resets at start + length
+    PRIMARY KEY (user_id, wid)
+);
 CREATE TABLE IF NOT EXISTS invites (
     code       TEXT PRIMARY KEY,           -- what the invited person types at sign-up (stored in upper case)
     note       TEXT NOT NULL DEFAULT '',   -- who it is for, for the owner only
@@ -314,6 +320,15 @@ class Store:
 
     def uses_since(self, user_id, since):
         return self._q("SELECT COUNT(*) AS n FROM usage WHERE user_id = ? AND at >= ?", (user_id, since), one=True)["n"]
+
+    def window_start(self, user_id, wid):
+        """When the account's current usage window `wid` started (None if it never started)."""
+        row = self._q("SELECT started_at FROM usage_windows WHERE user_id = ? AND wid = ?", (user_id, wid), one=True)
+        return row["started_at"] if row else None
+
+    def start_window(self, user_id, wid, at):
+        self._exec("INSERT INTO usage_windows (user_id, wid, started_at) VALUES (?, ?, ?) "
+                   "ON CONFLICT(user_id, wid) DO UPDATE SET started_at = excluded.started_at", (user_id, wid, at))
 
     def oldest_use_since(self, user_id, since):
         """Time of the oldest use at or after `since` (None if there is none): a usage window frees up from there."""

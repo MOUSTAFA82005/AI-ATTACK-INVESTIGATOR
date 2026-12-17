@@ -329,7 +329,7 @@
       const left = Math.max(0, tight.limit - tight.used);
       const text = left > 0
         ? ` ${left} log${left === 1 ? "" : "s"} left (${tight.limit} per ${tight.label}) · files up to ${p.max_upload_mb} MB`
-        : ` limit reached: ${tight.limit} logs per ${tight.label}. Next log in ${tight.frees_in}`;
+        : ` limit reached: ${tight.limit} logs per ${tight.label}. Resets in ${tight.frees_in}`;
       planLine.replaceChildren(el("span", { class: `badge plan-${p.plan}` }, `${p.name} plan`), text);
       if (left === 0 && p.plan === "free") planLine.append(" · ", el("a", { href: "#/account/plan" }, "Upgrade"));
       planLine.hidden = false;
@@ -1302,7 +1302,7 @@
         el("div", { class: "usage-top" }, el("span", {}, `${num(used)} of ${num(limit)}`), note ? el("span", { class: "muted small" }, note) : ""),
         el("div", { class: "usage-track" }, fill));
     };
-    const resets = (w) => (w.used ? (w.used >= w.limit ? `next log in ${w.frees_in}` : `frees up in ${w.frees_in}`) : "");
+    const resets = (w) => (w.used && w.frees_in ? `resets in ${w.frees_in}` : "");
     call("/api/plan").then((p) => {
       const ws = (p.usage && p.usage.windows) || [];
       if (ws.length < 2) throw new Error("The server is running an older version. Restart it to see your plan.");
@@ -1310,8 +1310,8 @@
       body.replaceChildren(
         el("div", { class: "plan-head" }, el("span", { class: `badge plan-${p.plan}` }, `${p.name} plan`), el("span", { class: "muted small" }, `${p.for} · ${p.price}`)),
         el("dl", { class: "facts" },
-          el("dt", {}, "Logs in the last 5 hours"), el("dd", {}, bar(session.used, session.limit, resets(session))),
-          el("dt", {}, "Logs in the last 7 days"), el("dd", {}, bar(week.used, week.limit, resets(week))),
+          el("dt", {}, "Logs this 5-hour window"), el("dd", {}, bar(session.used, session.limit, resets(session))),
+          el("dt", {}, "Logs this week"), el("dd", {}, bar(week.used, week.limit, resets(week))),
           el("dt", {}, "Saved investigations"), el("dd", {}, bar(p.usage.saved, p.max_saved)),
           el("dt", {}, "Largest log"), el("dd", {}, `${p.max_upload_mb} MB`)),
         el("div", { class: "plan-includes" },

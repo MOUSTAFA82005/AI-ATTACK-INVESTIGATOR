@@ -58,6 +58,16 @@ def test_wait_text():
     assert plans.wait_text(3 * 86400 + 4 * 3600) == "3 days 4 h"
 
 
+def use(store, uid, at=None):
+    """Counts one log the way an upload does: it starts any window that is not running at that time."""
+    at = time.time() if at is None else at
+    for wid, length, _k, _l in plans.WINDOWS:
+        start = store.window_start(uid, wid)
+        if start is None or at >= start + length:
+            store.start_window(uid, wid, at)
+    return store.record_use(uid, at=at)
+
+
 # ---------- limits on upload ----------
 
 def test_free_plan_stops_when_the_5_hour_window_is_full(client):
@@ -74,7 +84,7 @@ def test_window_frees_up_as_old_uses_age_out(client):
     set_plan(client, "free")
     store, uid = get_auth().store, user_id()
     for _ in range(plans.PLANS["free"]["logs_per_5h"]):
-        store.record_use(uid, at=time.time() - 5 * 3600 - 60)   # just over 5 hours ago: out of the short window
+        use(store, uid, at=time.time() - 5 * 3600 - 60)   # just over 5 hours ago: out of the short window
     assert investigate(client, save=False).status_code == 200
 
 
@@ -82,7 +92,7 @@ def test_weekly_limit(client):
     set_plan(client, "free")
     store, uid = get_auth().store, user_id()
     for _ in range(plans.PLANS["free"]["logs_per_week"]):
-        store.record_use(uid, at=time.time() - 2 * 86400)        # two days ago: counts for the week only
+        use(store, uid, at=time.time() - 2 * 86400)        # two days ago: counts for the week only
     r = investigate(client, save=False)
     assert r.status_code == 429 and "per week" in r.json()["detail"]
 
@@ -91,10 +101,10 @@ def test_pro_has_limits_too(client):
     set_plan(client, "pro")
     store, uid = get_auth().store, user_id()
     for _ in range(plans.PLANS["free"]["logs_per_5h"] + 1):     # more than Free allows: Pro still fine
-        store.record_use(uid)
+        use(store, uid)
     assert investigate(client, save=False).status_code == 200
     for _ in range(plans.PLANS["pro"]["logs_per_5h"]):
-        store.record_use(uid)
+        use(store, uid)
     r = investigate(client, save=False)
     assert r.status_code == 429 and "Pro plan" in r.json()["detail"] and "Upgrade" not in r.json()["detail"]
 
@@ -134,7 +144,7 @@ def test_refused_upload_is_not_counted(client):
     store, uid = get_auth().store, user_id()
     limit = plans.PLANS["free"]["logs_per_5h"]
     for _ in range(limit):
-        store.record_use(uid)
+        use(store, uid)
     investigate(client)
     assert store.uses_since(uid, time.time() - 3600) == limit
 
@@ -153,7 +163,7 @@ def test_limit_holds_for_requests_at_the_same_moment(client):
     store, uid = get_auth().store, user_id()
     limit = plans.PLANS["free"]["logs_per_5h"]
     for _ in range(limit - 1):
-        store.record_use(uid)
+        use(store, uid)
     user = {"id": uid}
     passed = []
 
@@ -173,8 +183,8 @@ def test_limit_holds_for_requests_at_the_same_moment(client):
 
 def test_old_usage_rows_are_dropped(client):
     store, uid = get_auth().store, user_id()
-    store.record_use(uid, at=time.time() - 30 * 86400)
-    store.record_use(uid)        # recording a new use drops rows no window counts any more
+    use(store, uid, at=time.time() - 30 * 86400)
+    use(store, uid)        # recording a new use drops rows no window counts any more
     assert store.uses_since(uid, 0) == 1
 
 
@@ -249,3 +259,38 @@ def test_cli_set_plan(tmp_path, monkeypatch, capsys):
     assert Store(path).user_by_name("shop")["plan"] == "partner"
     with pytest.raises(SystemExit):
         auth_cli(["set-plan", "shop", "gold"])
+
+
+# ---------- fixed windows (reset all at once, like a chat assistant's usage limit) ----------
+
+def test_first_log_starts_the_window_and_it_resets_all_at_once(client):
+    set_plan(client, "free")
+    store, uid = get_auth().store, user_id()
+    assert investigate(client, save=False).status_code == 200
+    start = store.window_start(uid, "session")
+    assert start is not None and abs(start - time.time()) < 60
+    session = client.get("/api/plan").json()["usage"]["windows"][0]
+    assert session["used"] == 1 and abs(session["frees_at"] - (start + 5 * 3600)) < 1
+
+
+def test_logs_late_in_the_window_do_not_carry_over(client):
+    set_plan(client, "free")
+    store, uid = get_auth().store, user_id()
+    start = time.time() - 4 * 3600                      # window started 4 hours ago
+    store.start_window(uid, "session", start)
+    store.start_window(uid, "week", start)
+    for _ in range(plans.PLANS["free"]["logs_per_5h"]):
+        use(store, uid, at=time.time() - 60)      # all used a minute ago: window full
+    assert investigate(client, save=False).status_code == 429
+    # One hour later the window (started 5 hours ago) resets fully, although those logs are only 1 hour old.
+    store.start_window(uid, "session", start - 3600)
+    assert investigate(client, save=False).status_code == 200
+    session = client.get("/api/plan").json()["usage"]["windows"][0]
+    assert session["used"] == 1                          # the new window counts only the new log
+    assert store.window_start(uid, "session") > start   # and it started with that log
+
+
+def test_no_window_means_zero_used(client):
+    set_plan(client, "free")
+    session, week = client.get("/api/plan").json()["usage"]["windows"]
+    assert session["used"] == week["used"] == 0 and session["frees_in"] is None
