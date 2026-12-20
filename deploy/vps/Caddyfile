@@ -1,0 +1,9 @@
+# Caddy gets and renews the HTTPS certificate for TALON_DOMAIN by itself.
+{$TALON_DOMAIN} {
+	encode zstd gzip
+	reverse_proxy app:8000
+	header -Server
+	request_body {
+		max_size 60MB
+	}
+}

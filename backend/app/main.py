@@ -42,7 +42,7 @@ from ml.explain import reasons  # noqa: E402
 from ml.probes import PROBE_REASON, probe_rows  # noqa: E402
 from backend.app.privacy import mask_path, mask_secrets  # noqa: E402
 from backend.app.auth import bootstrap_from_env, get_auth, is_https, require_user  # noqa: E402
-from backend.app import accounts, campaigns, history, plans, trusted  # noqa: E402
+from backend.app import accounts, campaigns, feedback, history, plans, trusted  # noqa: E402
 
 # The API description pages (/docs, /redoc, /openapi.json) are off: they map every endpoint
 # for a stranger. Set AAI_API_DOCS=1 on your own laptop to see them.
@@ -80,7 +80,8 @@ if os.environ.get("AAI_ADMIN_EMAIL"):  # hosted demo only; on a laptop use: pyth
 
 # ------------------------------------------------------------------ pages and security headers
 # The pages hold no data: they ask the API, which checks the login on every call.
-PAGES = {"/": "index.html", "/login": "login.html", "/signup": "login.html", "/app": "app.html"}
+PAGES = {"/": "index.html", "/login": "login.html", "/signup": "login.html", "/app": "app.html",
+         "/privacy": "privacy.html", "/terms": "terms.html"}
 for _path, _file in PAGES.items():
     app.add_api_route(_path, (lambda f=_file: FileResponse(FRONTEND / f)), methods=["GET"], include_in_schema=False)
 app.mount("/static", StaticFiles(directory=FRONTEND / "static"), name="static")
@@ -104,6 +105,7 @@ app.include_router(accounts.router)
 app.include_router(history.router)
 app.include_router(trusted.router)
 app.include_router(plans.router)
+app.include_router(feedback.router)
 
 SECURITY_HEADERS = {
     # Only this server's own files: no inline scripts, no other sites, no framing.

@@ -461,6 +461,12 @@ def main(argv=None):
     p = sub.add_parser("rename", help="change the user name of an account")
     p.add_argument("account", help="user name or e-mail")
     p.add_argument("username")
+    p = sub.add_parser("invite", help="make an invite code for the closed beta (server needs AAI_INVITE_ONLY=1)")
+    p.add_argument("--uses", type=int, default=1, help="how many people may use it (default 1)")
+    p.add_argument("--note", default="", help="who it is for (only you see it)")
+    sub.add_parser("invites", help="list invite codes and how often each was used")
+    sub.add_parser("invite-off", help="switch an invite code off").add_argument("code")
+    sub.add_parser("feedback-export", help="write the feedback users allowed us to use to a JSON-lines file").add_argument("out")
     args = ap.parse_args(argv)
     store = Store()
 
@@ -480,6 +486,39 @@ def main(argv=None):
         uid = store.add_user(name, make_record(_ask_password()), email=email, status="active")
         store.update_user(uid, totp_confirmed=1)
         print(f"Created '{name}' ({email}). The login code is e-mailed (or printed by the server in console mode).")
+        return 0
+
+    if args.cmd == "invite":
+        import secrets
+
+        alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"   # no 0/O/1/I: easy to read out loud
+        code = "TALON-" + "-".join("".join(secrets.choice(alphabet) for _ in range(4)) for _ in range(2))
+        store.add_invite(code, args.note, max(1, args.uses))
+        print(code)
+        return 0
+    if args.cmd == "invites":
+        for i in store.invites():
+            state = "OFF" if i["disabled"] else ("used up" if i["uses"] >= i["max_uses"] else "open")
+            print(f"{i['code']:<16} {i['uses']}/{i['max_uses']:<3} {state:<8} {i['note']}")
+        return 0
+    if args.cmd == "invite-off":
+        print("Switched off." if store.disable_invite(args.code) else "No such code.")
+        return 0
+    if args.cmd == "feedback-export":
+        import json as _json
+        import zlib as _zlib
+
+        rows = store.feedback_export()
+        with open(args.out, "w", encoding="utf-8") as fh:
+            for r in rows:
+                visitor = None
+                if r["result"] and r["visitor"]:
+                    result = _json.loads(_zlib.decompress(r["result"]))
+                    visitor = next((x for x in result.get("sessions", []) if x.get("ip") == r["visitor"]), None)
+                out = {k: r[k] for k in ("id", "verdict", "rating", "note", "visitor", "created_at", "investigation_id")}
+                out["session"] = visitor   # what the model saw and decided for that visitor (already masked)
+                fh.write(_json.dumps(out) + "\n")
+        print(f"{len(rows)} rows with consent written to {args.out}")
         return 0
 
     if args.cmd == "list":

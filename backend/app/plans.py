@@ -3,11 +3,12 @@
 Every account has a plan, and the server enforces the plan's limits on uploads. Like the usage limits of
 AI assistants, every plan has limits, Pro included, and they refill over time instead of once a month:
 
-- a short window: a number of logs in any 5 hours;
-- a weekly window: a number of logs in any 7 days.
+- a short window: a number of logs per 5-hour window;
+- a weekly window: a number of logs per 7-day window.
 
-Both windows are rolling: a log analysed now stops counting 5 hours (or 7 days) later, so the account gets
-uses back as its oldest ones age out. The API tells the user when the next use frees up.
+Both windows work like a chat assistant's usage limit: the first log starts the window, every log in it counts,
+and when the window ends (5 hours or 7 days after that first log) the whole count goes back to zero at once.
+The next log after that starts a new window. The API tells the user when the current window resets.
 
 There is no payment here: an administrator changes a plan on the server
 (python -m backend.app.auth set-plan <account> pro). Detection never depends on the plan: every plan runs
@@ -49,7 +50,7 @@ PLANS = {
         "max_upload_mb": 50,
         "max_saved": 500,
         "features": ["6x the logs of Free", "Logs up to 50 MB", "Saved cases and attackers list",
-                     "Alerts and block lists"],
+                     "Ready block lists"],
     },
     "partner": {
         "name": "Partner",
@@ -59,8 +60,7 @@ PLANS = {
         "logs_per_week": 500,
         "max_upload_mb": 50,
         "max_saved": 500,
-        "features": ["About 3x the logs of Pro", "Self-hosted: logs never leave you", "Many websites in one account",
-                     "Documented API"],
+        "features": ["About 3x the logs of Pro", "For teams that check logs from many sites"],
     },
 }
 DEFAULT_PLAN = "free"
@@ -92,16 +92,22 @@ def wait_text(seconds):
     return f"{m} min" if m else "less than a minute"
 
 
+def _active_start(store, user_id, wid, length, now):
+    """Start of the window that is running now, or None when no window is running (count is zero)."""
+    start = store.window_start(user_id, wid)
+    return start if start is not None and now < start + length else None
+
+
 def windows(store, user, now=None):
-    """Use of every window: how many logs, the limit, and when the next use frees up (if any were used)."""
+    """Use of every window: how many logs, the limit, and when the window resets (if one is running).
+    `frees_at` / `frees_in` = the reset time: the whole count goes back to zero then."""
     now = time.time() if now is None else now
     plan = PLANS[account_plan(user)]
     out = []
     for wid, length, key, label in WINDOWS:
-        since = now - length
-        used = store.uses_since(user["id"], since)
-        oldest = store.oldest_use_since(user["id"], since) if used else None
-        frees_at = oldest + length if oldest is not None else None
+        start = _active_start(store, user["id"], wid, length, now)
+        used = store.uses_since(user["id"], start) if start is not None else 0
+        frees_at = start + length if start is not None else None
         out.append({
             "id": wid, "label": label, "used": used, "limit": plan[key],
             "frees_at": frees_at, "frees_in": wait_text(frees_at - now) if frees_at else None,
@@ -131,8 +137,12 @@ def reserve_use(store, user):
     the check before any of them is counted. Returns the use id; give it back with store.remove_use() when the
     analysis fails (a log that was not analysed does not count)."""
     with _reserve_lock:
-        check_can_upload(store, user)
-        return store.record_use(user["id"])
+        now = time.time()
+        check_can_upload(store, user, now)
+        for wid, length, _key, _label in WINDOWS:
+            if _active_start(store, user["id"], wid, length, now) is None:
+                store.start_window(user["id"], wid, now)     # this log starts a new window
+        return store.record_use(user["id"], at=now)
 
 
 def upload_limit_mb(user, server_mb):

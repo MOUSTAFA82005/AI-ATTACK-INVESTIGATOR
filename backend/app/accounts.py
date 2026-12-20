@@ -8,12 +8,20 @@ Login:    POST /login {login, password}           -> ticket (login = user name o
 Both:     POST /code/resend {ticket, purpose}     -> a new code for the same ticket (once per 30 s)
 Account:  POST /api/account/code                  -> e-mails a code for the password change
           POST /api/account/password {...}        -> needs the current password and that code
+          POST /api/account/username {username, password} -> new user name
+          POST /api/account/email/code {email, password}  -> e-mails a code to the NEW address
+          POST /api/account/email {code}          -> the new address is confirmed and used; the old one gets a notice
+          POST /api/account/logout-all            -> ends every session of this account (all devices)
+          GET/POST /api/account/settings {retention_days} -> auto-delete saved investigations after 30/90/365 days, or never (0)
+          GET  /api/account/export                -> everything stored for this account, as one JSON file
+          DELETE /api/account {password}          -> deletes the account and everything saved in it
 """
 
 import os
 import time
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from backend.app import mailer
@@ -55,6 +63,8 @@ class SignUp(BaseModel):
     username: str = Field(max_length=64)
     email: str = Field(max_length=254)
     password: str = Field(max_length=512)
+    accept_terms: bool = False  # must be true: the sign-up form asks for it
+    invite: str = Field(default="", max_length=64)  # needed only when the server runs with AAI_INVITE_ONLY=1
 
 
 class Credentials(BaseModel):
@@ -70,6 +80,31 @@ class Code(BaseModel):
 class Resend(BaseModel):
     ticket: str = Field(max_length=128)
     purpose: str = Field(pattern="^(login|verify)$")
+
+
+class NewUsername(BaseModel):
+    username: str = Field(max_length=64)
+    password: str = Field(max_length=512)
+
+
+class NewEmail(BaseModel):
+    email: str = Field(max_length=254)
+    password: str = Field(max_length=512)
+
+
+class EmailCode(BaseModel):
+    code: str = Field(max_length=16)
+
+
+RETENTION_CHOICES = (0, 30, 90, 365)
+
+
+class Settings(BaseModel):
+    retention_days: int = Field(0, ge=0, le=365)
+
+
+class DeleteAccount(BaseModel):
+    password: str = Field(max_length=512)
 
 
 class PasswordChange(BaseModel):
@@ -136,11 +171,25 @@ def _code_result(result, client, expired_message, account=None):
 
 
 # ------------------------------------------------------------------ sign-up
+def invite_only():
+    """Closed beta: sign-up needs an invite code (python -m backend.app.auth invite). Read on every call."""
+    return os.environ.get("AAI_INVITE_ONLY") == "1"
+
+
+@router.get("/api/signup-info")
+def signup_info():
+    return {"invite_only": invite_only()}
+
+
 @router.post("/signup", status_code=201)
 def signup(body: SignUp, request: Request):
     """Ask for an account. A code goes to the address; the account works once it is typed."""
     auth = get_auth()
     client = _limited(request)
+    if not body.accept_terms:
+        raise HTTPException(400, "Please agree to the Terms and the Privacy Policy.")
+    if invite_only() and not auth.store.invite_usable(body.invite):
+        raise HTTPException(400, "Sign-up is by invitation for now. Enter a valid invite code.")
     name, email = normal_username(body.username), normal_email(body.email)
     problem = username_problem(name) or email_problem(email) or password_problem(body.password, name, email)
     if problem:
@@ -164,9 +213,11 @@ def signup(body: SignUp, request: Request):
         uid = auth.store.add_user(name, make_record(body.password), email=email)
         if uid is None:  # taken a moment ago by another sign-up
             raise HTTPException(409, "This user name or e-mail is taken. Choose another one.")
+        auth.store.update_user(uid, invite=body.invite.strip().upper() or None)
     else:  # signed up before but never confirmed: start again
         uid = user["id"]
-        auth.store.update_user(uid, username=name, password=make_record(body.password))
+        auth.store.update_user(uid, username=name, password=make_record(body.password),
+                               invite=body.invite.strip().upper() or None)
         auth.end_tickets_of(uid, "verify")
     ticket, code = auth.start_ticket(uid, "verify")
     _send(email, code, "verify")
@@ -185,6 +236,9 @@ def signup_verify(body: Code, request: Request):
     )
     if user is None:
         raise HTTPException(401, "This code has expired. Start the sign-up again.")
+    if invite_only() and not auth.store.use_invite(user.get("invite")):
+        # Used up between the sign-up and now (someone else confirmed first): nothing is activated.
+        raise HTTPException(400, "This invite code has just been used up. Ask for a new one.")
     if SIGNUP_NEEDS_APPROVAL:
         auth.store.update_user(user["id"], totp_confirmed=1)
         return {
@@ -347,3 +401,136 @@ def change_password(body: PasswordChange, request: Request, response: Response, 
             _send(user["email"], None, "changed")  # tell the owner, in case it was not them
         except HTTPException:
             pass  # the change itself is done; the notice is a courtesy
+
+
+@router.delete("/api/account", status_code=204)
+def delete_account(body: DeleteAccount, request: Request, response: Response, user=Depends(require_user)):
+    """The user deletes their own account, all saved investigations, usage and trusted addresses
+    (they go with the account row). Needs the current password, so a stolen session cannot do it."""
+    auth = get_auth()
+    account = f"account:{user['id']}"
+    client = _limited(request, account)
+    if auth.check_password(user["email"] or user["username"], body.password) is None:
+        _fail(client, account)
+        raise HTTPException(400, "The password is wrong.")  # 400, not 401: a 401 would send the page to the login screen
+    auth.end_sessions_of(user["id"])
+    _change_tickets.pop(user["id"], None)
+    auth.store.delete_user(user["id"])
+    response.delete_cookie(COOKIE, path="/")
+
+
+def _check_password(user, password, request):
+    auth = get_auth()
+    account = f"account:{user['id']}"
+    client = _limited(request, account)
+    if auth.check_password(user["email"] or user["username"], password) is None:
+        _fail(client, account)
+        raise HTTPException(400, "The password is wrong.")  # 400, not 401: a 401 would send the page to the login screen
+
+
+@router.post("/api/account/username")
+def change_username(body: NewUsername, request: Request, user=Depends(require_user)):
+    """A new user name. Needs the current password; the name must be free (upper/lower case ignored)."""
+    auth = get_auth()
+    name = normal_username(body.username)
+    problem = username_problem(name)
+    if problem:
+        raise HTTPException(400, problem)
+    _check_password(user, body.password, request)
+    holder = auth.store.user_by_name(name)
+    if holder is not None and holder["id"] != user["id"]:
+        raise HTTPException(409, "This user name is taken. Choose another one.")
+    auth.store.update_user(user["id"], username=name)
+    return {"username": name}
+
+
+_email_changes = {}  # user id -> (new e-mail, ticket)
+
+
+@router.post("/api/account/email/code")
+def email_change_code(body: NewEmail, request: Request, user=Depends(require_user)):
+    """Step 1 of a new e-mail: the password is checked and a code goes to the NEW address, which proves it is yours."""
+    auth = get_auth()
+    email = normal_email(body.email)
+    problem = email_problem(email)
+    if problem:
+        raise HTTPException(400, problem)
+    if email == (user.get("email") or "").lower():
+        raise HTTPException(400, "This is already your e-mail address.")
+    _check_password(user, body.password, request)
+    other = auth.store.user_by_email(email)
+    if other is not None and other["id"] != user["id"]:
+        raise HTTPException(409, "Another account uses this e-mail address.")
+    old = _email_changes.pop(user["id"], None)
+    if old:
+        auth.end_tickets_of(user["id"], "email")
+    ticket, code = auth.start_ticket(user["id"], "email")
+    _send(email, code, "email")
+    _email_changes[user["id"]] = (email, ticket)
+    return {"sent_to": masked(email)}
+
+
+@router.post("/api/account/email")
+def change_email(body: EmailCode, request: Request, user=Depends(require_user)):
+    """Step 2: the code from the new address. The old address is told, in case it was not the owner."""
+    auth = get_auth()
+    account = f"account:{user['id']}"
+    client = _limited(request, account)
+    pending = _email_changes.get(user["id"])
+    result = auth.check_ticket_code(pending[1], "email", body.code) if pending else "expired"
+    if result != "ok":
+        _fail(client, account)
+        if result == "expired":
+            _email_changes.pop(user["id"], None)
+        raise HTTPException(400, "The code has expired. Ask for a new one." if result == "expired"
+                            else "That code is not right. Use the newest code we sent.")
+    email = _email_changes.pop(user["id"])[0]
+    other = auth.store.user_by_email(email)
+    if other is not None and other["id"] != user["id"]:
+        raise HTTPException(409, "Another account uses this e-mail address.")
+    old = user.get("email")
+    auth.store.update_user(user["id"], email=email, totp_confirmed=1)
+    if old:
+        try:
+            _send(old, None, "email_changed")
+        except HTTPException:
+            pass  # the change is done; the notice is a courtesy
+    return {"email": email}
+
+
+@router.post("/api/account/logout-all", status_code=204)
+def logout_everywhere(response: Response, user=Depends(require_user)):
+    """Sign out on every device (this one too), e.g. after using a shared computer."""
+    get_auth().end_sessions_of(user["id"])
+    response.delete_cookie(COOKIE, path="/")
+
+
+@router.get("/api/account/settings")
+def get_settings(user=Depends(require_user)):
+    return {"retention_days": get_auth().store.retention_days(user["id"]), "choices": list(RETENTION_CHOICES)}
+
+
+@router.post("/api/account/settings")
+def save_settings(body: Settings, user=Depends(require_user)):
+    """Server-side settings. Auto-delete runs at once, then whenever the history is read."""
+    if body.retention_days not in RETENTION_CHOICES:
+        raise HTTPException(400, "Choose 30, 90 or 365 days, or never.")
+    store = get_auth().store
+    store.update_user(user["id"], retention_days=body.retention_days)
+    removed = store.purge_old(user["id"])
+    return {"retention_days": body.retention_days, "removed": removed}
+
+
+@router.get("/api/account/export")
+def export_my_data(user=Depends(require_user)):
+    """A copy of everything stored for this account (the right to a copy, see the Privacy Policy)."""
+    store = get_auth().store
+    items = [store.investigation(user["id"], i["id"]) for i in store.investigations(user["id"])]
+    body = {
+        "account": {k: user.get(k) for k in ("username", "email", "plan", "status", "created_at", "last_login")},
+        "investigations": [i for i in items if i is not None],
+        "trusted_addresses": [dict(t) for t in store.trusted(user["id"])],
+        "feedback": store.feedback_of_user(user["id"]),
+        "exported_at": time.time(),
+    }
+    return JSONResponse(body, headers={"Content-Disposition": 'attachment; filename="talon-my-data.json"'})

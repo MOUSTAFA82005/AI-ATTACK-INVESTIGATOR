@@ -4,7 +4,11 @@
 (function () {
   const root = document.documentElement;
   root.classList.remove("no-js");
-  const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  // "Reduce motion" in Account > Settings (aai-calm) works like the system setting.
+  let calm = false;
+  try { calm = localStorage.getItem("aai-calm") === "1"; } catch { /* private mode */ }
+  if (calm) root.classList.add("calm");
+  const still = calm || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const finePointer = window.matchMedia("(pointer: fine)").matches;
 
   /** Reveal elements with .reveal as they enter the screen; data-d sets a delay in seconds. */

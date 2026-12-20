@@ -1,7 +1,7 @@
 .auth { min-height: 100vh; display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 16px; padding: 16px; }
 .auth-side { padding: 40px 48px; display: flex; flex-direction: column; gap: 48px; border-radius: var(--r-xl); overflow: hidden; }
 .auth-side::before { content: ""; position: absolute; width: 520px; height: 520px; right: -200px; bottom: -160px; border-radius: 50%; pointer-events: none;
-  background: conic-gradient(from 0deg, rgba(143, 155, 255, .5), rgba(79, 227, 209, .3), rgba(200, 139, 255, .45), rgba(143, 155, 255, .5));
+  background: conic-gradient(from 0deg, rgba(236, 243, 242, .5), rgba(236, 243, 242, .3), rgba(236, 243, 242, .45), rgba(236, 243, 242, .5));
   filter: blur(70px); opacity: .55; animation: spin 20s linear infinite; }
 .auth-side > * { position: relative; }
 .side-copy h1 .grad-text { display: inline; }
@@ -10,7 +10,7 @@
 .side-copy p { margin-top: 16px; color: var(--muted); font-size: 17px; max-width: 30em; }
 .side-facts { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 14px; border-top: 1px solid var(--line); padding-top: 24px; }
 .side-facts li { color: var(--muted); font-size: 14.5px; padding-left: 20px; position: relative; }
-.side-facts li::before { content: ""; position: absolute; left: 0; top: .55em; width: 8px; height: 8px; border-radius: 3px; background: var(--grad); box-shadow: 0 0 10px rgba(143, 155, 255, .8); }
+.side-facts li::before { content: ""; position: absolute; left: 0; top: .55em; width: 8px; height: 8px; border-radius: 3px; background: var(--grad); box-shadow: none; }
 .side-facts strong { color: var(--ink-text); font-weight: 600; }
 
 .auth-main { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 24px; }
@@ -19,9 +19,9 @@
 .auth-card.resizing { overflow: hidden; transition: height .35s var(--ease); }
 .field-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 #v-signup .pw-meter { margin-top: -6px; }
-.tabs { display: flex; gap: 4px; padding: 4px; background: rgba(3, 5, 12, .45); border: 1px solid var(--line); border-radius: 999px; margin-bottom: 22px; }
+.tabs { display: flex; gap: 4px; padding: 4px; background: rgba(9, 10, 12, .45); border: 1px solid var(--line); border-radius: 999px; margin-bottom: 22px; }
 .tabs a { flex: 1; text-align: center; padding: 9px 12px; border-radius: 999px; transition: color .2s, background .3s; color: var(--muted); text-decoration: none; font-weight: 500; font-size: 15px; }
-.tabs a[aria-selected="true"] { background: var(--grad); color: var(--on-accent); font-weight: 600; box-shadow: 0 6px 20px -8px rgba(143, 155, 255, .9); }
+.tabs a[aria-selected="true"] { background: var(--grad); color: var(--on-accent); font-weight: 600; box-shadow: none; }
 .view { display: grid; gap: 16px; }
 .view:not([hidden]) { animation: rise .45s var(--ease); }
 .view h2 { font-size: 30px; font-stretch: 90%; }
@@ -41,9 +41,22 @@
 }
 
 /* The falcon on the side panel: its eye follows the pointer and reacts to the form. */
-.side-falcon { width: 64px; height: 64px; margin: 0 auto 14px; filter: drop-shadow(0 12px 28px rgba(143, 155, 255, .4)); }
+.side-falcon { width: 64px; height: 64px; margin: 0 auto 14px; filter: none; }
 .side-falcon .falcon { width: 100%; height: 100%; }
 @media (max-width: 860px) { .side-falcon { width: 56px; height: 56px; margin-bottom: 12px; } }
 .code-links { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 6px; }
 .btn-link:disabled { color: var(--muted); cursor: default; opacity: .6; }
 .hint .sent-to { color: var(--text); font-weight: 600; }
+
+/* Sign-up: agree to the Terms and the Privacy Policy */
+label.check { display: flex; gap: 8px; align-items: center; font-size: 14px; color: var(--muted); cursor: pointer; margin: 4px 0 14px; line-height: 1.4; }
+label.check a { color: var(--text); text-decoration: underline; }
+
+/* Ink: flat */
+.auth-side::before { content: none; }
+.side-falcon { filter: none; }
+
+/* Night teal: the key headline word takes the falcon-eye red. */
+.grad-text { color: var(--c-eye); -webkit-text-fill-color: var(--c-eye); background: none; }
+/* Red brand: the open tab (Log in / Create account) is marked in red. */
+.tabs a[aria-selected="true"] { background: rgba(229, 72, 77, .14); color: #ff8a8e; }

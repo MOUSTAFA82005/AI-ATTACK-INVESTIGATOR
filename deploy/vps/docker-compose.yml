@@ -1,0 +1,42 @@
+# TALON INVESTIGATOR: app + Caddy (HTTPS) + nightly database backup.
+# Run from the repository root:  docker compose -f deploy/vps/docker-compose.yml up -d --build
+name: talon
+
+services:
+  app:
+    build: { context: ../.., dockerfile: deploy/vps/Dockerfile }
+    image: talon-app
+    restart: unless-stopped
+    env_file: talon.env            # secrets: copy talon.env.example to talon.env and fill it in
+    volumes: [ "data:/data" ]
+    expose: [ "8000" ]             # not published: only Caddy can reach it
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on: [ app ]
+    ports: [ "80:80", "443:443", "443:443/udp" ]
+    env_file: talon.env            # TALON_DOMAIN
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data           # HTTPS certificates
+      - caddy_config:/config
+
+  backup:
+    image: talon-app               # same image as the app (has Python + sqlite3), no extra download
+    restart: unless-stopped
+    depends_on: [ app ]
+    user: "0"                      # to write into ./backups on the server
+    volumes:
+      - data:/data:ro
+      - ./backups:/backups         # on the server: deploy/vps/backups/
+      - ./backup.py:/backup.py:ro
+    environment: { KEEP_DAYS: "14", BACKUP_AT: "02:30" }
+    # Every night at 02:30 UTC; also once at start so you can see it works.
+    command: [ "python", "/backup.py" ]
+    healthcheck: { disable: true }
+
+volumes:
+  data:
+  caddy_data:
+  caddy_config:

@@ -117,11 +117,13 @@ def statistics(items):
 
 @router.get("/api/investigations")
 def list_investigations(user=Depends(require_user)):
+    get_auth().store.purge_old(user["id"])
     return {"investigations": get_auth().store.investigations(user["id"])}
 
 
 @router.get("/api/investigations/{inv_id}")
 def get_investigation(inv_id: int, user=Depends(require_user)):
+    get_auth().store.purge_old(user["id"])
     result = get_auth().store.investigation(user["id"], inv_id)
     if result is None:
         raise HTTPException(404, "No such investigation.")
@@ -136,4 +138,5 @@ def delete_investigation(inv_id: int, user=Depends(require_user)):
 
 @router.get("/api/stats")
 def stats(user=Depends(require_user)):
+    get_auth().store.purge_old(user["id"])
     return statistics(get_auth().store.investigations(user["id"]))

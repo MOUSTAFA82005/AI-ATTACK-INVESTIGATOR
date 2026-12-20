@@ -5,12 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Dashboard · TALON INVESTIGATOR</title>
 <link rel="icon" href="/static/img/icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/static/css/base.css">
-<link rel="stylesheet" href="/static/css/app.css">
-<script src="/static/js/fx.js" defer></script>
-<script src="/static/js/falcon.js" defer></script>
-<script src="/static/js/ui.js" defer></script>
-<script src="/static/js/app.js" defer></script>
+<link rel="stylesheet" href="/static/css/base.css?v=ink42">
+<link rel="stylesheet" href="/static/css/app.css?v=ink42">
+<script src="/static/js/fx.js?v=ink42" defer></script>
+<script src="/static/js/falcon.js?v=ink42" defer></script>
+<script src="/static/js/ui.js?v=ink42" defer></script>
+<script src="/static/js/app.js?v=ink42" defer></script>
 </head>
 <body>
 <div class="shell" id="shell" hidden>
@@ -64,7 +64,7 @@
       <button class="icon-btn menu" id="menu" type="button" aria-label="Open menu" aria-controls="side" aria-expanded="false">
         <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5h14M3 10h14M3 15h14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
       </button>
-      <h1 id="page-title">Overview</h1>
+      <div class="page-head"><span class="kicker" id="page-kicker" aria-hidden="true"><i>01</i> / OVERVIEW</span><h1 id="page-title">Overview</h1></div>
       <div class="side-search top-search" role="search">
         <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.6" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="m10.5 10.5 3.5 3.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
         <input id="side-q" type="search" placeholder="Search logs or IPs" aria-label="Search your logs and visitors" autocomplete="off" spellcheck="false" maxlength="100">

@@ -1,0 +1,9 @@
+/* Privacy and Terms pages: one readable glass card. */
+.legal { min-height: 100vh; display: flex; flex-direction: column; align-items: center; gap: 28px; padding: 32px 16px 64px; }
+.legal-card { width: min(760px, 100%); padding: 36px 36px 28px; border-radius: var(--r-xl); line-height: 1.65; }
+.legal-card h1 { font-size: clamp(26px, 5vw, 34px); margin-bottom: 4px; }
+.legal-card h2 { font-size: 18px; margin: 26px 0 8px; }
+.legal-card ul { padding-left: 1.2em; }
+.legal-card li { margin: 6px 0; }
+.legal-card a { color: inherit; text-decoration: underline; }
+.legal-links { margin-top: 32px; padding-top: 16px; border-top: 1px solid var(--line); color: var(--muted); }

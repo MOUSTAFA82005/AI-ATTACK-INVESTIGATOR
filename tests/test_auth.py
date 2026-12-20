@@ -102,7 +102,7 @@ def test_email_is_matched_without_case_or_spaces(client, sent):
 
 
 def test_pages_are_open_but_hold_no_data(client):
-    for path in ["/", "/login", "/signup", "/app", "/health"]:
+    for path in ["/", "/login", "/signup", "/app", "/health", "/privacy", "/terms"]:
         assert client.get(path).status_code == 200
 
 
@@ -210,7 +210,7 @@ def test_session_expires(auth):
 # ---------- sign-up ----------
 
 def test_signup_works_after_the_email_is_confirmed(client, sent):
-    r = client.post("/signup", json={"username": "newbie", "email": "Newbie@Example.com", "password": "Long-Pass-2026!"})
+    r = client.post("/signup", json={"username": "newbie", "email": "Newbie@Example.com", "password": "Long-Pass-2026!", "accept_terms": True})
     assert r.status_code == 201
     body = r.json()
     assert body["ticket"] and body["sent_to"] == masked("newbie@example.com")
@@ -224,9 +224,9 @@ def test_signup_works_after_the_email_is_confirmed(client, sent):
 
 
 def test_signup_again_before_confirming_starts_over(client, sent, auth):
-    first = client.post("/signup", json={"username": "newbie", "email": "newbie@example.com", "password": "Long-Pass-2026!"}).json()
+    first = client.post("/signup", json={"username": "newbie", "email": "newbie@example.com", "password": "Long-Pass-2026!", "accept_terms": True}).json()
     old_code = last_code(sent)
-    client.post("/signup", json={"username": "newbie2", "email": "newbie@example.com", "password": "Second-Strong-88"})
+    client.post("/signup", json={"username": "newbie2", "email": "newbie@example.com", "password": "Second-Strong-88", "accept_terms": True})
     assert len(auth.store.users()) == 2                        # no duplicate account
     assert client.post("/signup/verify", json={"ticket": first["ticket"], "code": old_code}).status_code == 401
     assert auth.check_password("newbie2", "Second-Strong-88") is not None      # the new name replaced the old one
@@ -234,16 +234,16 @@ def test_signup_again_before_confirming_starts_over(client, sent, auth):
 
 
 def test_signup_name_is_taken_by_another_account(client, sent):
-    body = {"username": "Tester", "email": "new@example.com", "password": "Long-Pass-2026!"}
+    body = {"username": "Tester", "email": "new@example.com", "password": "Long-Pass-2026!", "accept_terms": True}
     r = client.post("/signup", json=body)
     assert r.status_code == 409 and "user name" in r.json()["detail"] and sent == []
 
 
 def test_unconfirmed_signups_free_their_name_after_a_day(client, sent, auth):
-    client.post("/signup", json={"username": "squat", "email": "a@example.com", "password": "Long-Pass-2026!"})
+    client.post("/signup", json={"username": "squat", "email": "a@example.com", "password": "Long-Pass-2026!", "accept_terms": True})
     uid = auth.store.user_by_name("squat")["id"]
     auth.store._exec("UPDATE users SET created_at = created_at - ? WHERE id = ?", (accounts.UNCONFIRMED_SECONDS + 1, uid))
-    r = client.post("/signup", json={"username": "squat", "email": "b@example.com", "password": "Long-Pass-2026!"})
+    r = client.post("/signup", json={"username": "squat", "email": "b@example.com", "password": "Long-Pass-2026!", "accept_terms": True})
     assert r.status_code == 201 and auth.store.user_by_name("squat")["email"] == "b@example.com"
 
 
@@ -272,7 +272,7 @@ def test_account_without_email_cannot_get_a_code(client, auth, sent):
 
 def test_signup_can_require_approval(client, auth, monkeypatch, sent):
     monkeypatch.setattr(accounts, "SIGNUP_NEEDS_APPROVAL", True)
-    body = client.post("/signup", json={"username": "newbie", "email": "newbie@example.com", "password": "Long-Pass-2026!"}).json()
+    body = client.post("/signup", json={"username": "newbie", "email": "newbie@example.com", "password": "Long-Pass-2026!", "accept_terms": True}).json()
     done = client.post("/signup/verify", json={"ticket": body["ticket"], "code": last_code(sent)})
     assert done.json()["status"] == "pending"
     assert client.post("/login", json={"login": "newbie@example.com", "password": "Long-Pass-2026!"}).status_code == 403
@@ -286,13 +286,13 @@ def test_signup_can_require_approval(client, auth, monkeypatch, sent):
     ("bad name!", "ok@example.com", "Long-Pass-2026!", 400), ("a@b.com", "ok@example.com", "Long-Pass-2026!", 400),
     ("TESTER", "ok@example.com", "Long-Pass-2026!", 409)])
 def test_signup_checks_name_email_and_password(client, sent, name, email, password, status):
-    body = {"username": name, "email": email, "password": password}
+    body = {"username": name, "email": email, "password": password, "accept_terms": True}
     assert client.post("/signup", json=body).status_code == status
     assert sent == []
 
 
 def test_signup_is_limited_per_address(client):
-    codes = [client.post("/signup", json={"username": f"user{i}", "email": f"user{i}@example.com", "password": "Long-Pass-2026!"}).status_code
+    codes = [client.post("/signup", json={"username": f"user{i}", "email": f"user{i}@example.com", "password": "Long-Pass-2026!", "accept_terms": True}).status_code
              for i in range(MAX_FAILURES + 1)]
     assert codes[:MAX_FAILURES] == [201] * MAX_FAILURES and codes[-1] == 429
 
@@ -435,7 +435,7 @@ def test_password_rules(pw, ok):
 
 
 def test_signup_refuses_a_weak_password_with_the_reason(client, sent):
-    r = client.post("/signup", json={"username": "newbie", "email": "n@example.com", "password": "alllowercase-12!"})
+    r = client.post("/signup", json={"username": "newbie", "email": "n@example.com", "password": "alllowercase-12!", "accept_terms": True})
     assert r.status_code == 400 and "upper-case" in r.json()["detail"] and sent == []
 
 
@@ -500,8 +500,8 @@ def test_save_password_replaces_the_line(tmp_path, monkeypatch):
 
 def test_signup_with_a_taken_email_looks_like_a_new_signup(client, sent, auth):
     """Nobody can learn which addresses have accounts: same answer, and the owner gets a notice without a code."""
-    r = client.post("/signup", json={"username": "okname", "email": "TESTER@example.com", "password": "Long-Pass-2026!"})
-    fresh = client.post("/signup", json={"username": "other", "email": "fresh@example.com", "password": "Long-Pass-2026!"})
+    r = client.post("/signup", json={"username": "okname", "email": "TESTER@example.com", "password": "Long-Pass-2026!", "accept_terms": True})
+    fresh = client.post("/signup", json={"username": "other", "email": "fresh@example.com", "password": "Long-Pass-2026!", "accept_terms": True})
     assert r.status_code == fresh.status_code == 201 and set(r.json()) == set(fresh.json())
     assert sent[0] == (EMAIL, None, "exists") and sent[1][2] == "verify"
     assert auth.store.user_by_name("okname") is None
@@ -512,8 +512,8 @@ def test_signup_with_a_taken_email_looks_like_a_new_signup(client, sent, auth):
 
 def test_signup_with_own_name_and_taken_email_says_name_taken(client, sent):
     """The name check does not reveal which address owns a name."""
-    a = client.post("/signup", json={"username": USER, "email": EMAIL, "password": "Long-Pass-2026!"})
-    b = client.post("/signup", json={"username": USER, "email": "x@example.com", "password": "Long-Pass-2026!"})
+    a = client.post("/signup", json={"username": USER, "email": EMAIL, "password": "Long-Pass-2026!", "accept_terms": True})
+    b = client.post("/signup", json={"username": USER, "email": "x@example.com", "password": "Long-Pass-2026!", "accept_terms": True})
     assert a.status_code == b.status_code == 409 and sent == []
 
 
@@ -605,3 +605,213 @@ def test_notice_email_has_no_code():
     msg = mailer.build_message("a@example.com", None, "exists", "talon@example.com")
     assert "None" not in msg["Subject"] and "already have" in msg.get_body(preferencelist=("html",)).get_content()
     assert not __import__("re").search(r">\d</div>", msg.get_body(preferencelist=("html",)).get_content())
+
+
+# ---------- terms at sign-up, account deletion ----------
+
+def test_signup_needs_the_terms_ticked(client, sent):
+    body = {"username": "newbie", "email": "newbie@example.com", "password": "Long-Pass-2026!"}
+    r = client.post("/signup", json=body)
+    assert r.status_code == 400 and "Terms" in r.json()["detail"] and sent == []
+
+
+def test_legal_pages_are_public(client):
+    for path, word in (("/privacy", "Privacy Policy"), ("/terms", "Terms of Use")):
+        r = client.get(path)
+        assert r.status_code == 200 and word in r.text
+
+
+def test_user_can_delete_own_account(client, auth, sent):
+    auth.store.add_user("someone", make_record(PASSWORD), email="someone@example.com", status="active")   # the server stays set up
+    login(client, sent)
+    uid = auth.store.user_by_name(USER)["id"]
+    auth.store.save_investigation(uid, "a.log", {"requests": 1}, {"filename": "a.log"})
+    assert client.request("DELETE", "/api/account", json={"password": "wrong password"}).status_code == 400
+    assert auth.store.user_by_name(USER) is not None
+    assert client.request("DELETE", "/api/account", json={"password": PASSWORD}).status_code == 204
+    assert auth.store.user_by_name(USER) is None
+    assert list(auth.store.investigations(uid)) == []
+    assert client.get("/me").status_code == 401
+
+
+def test_delete_account_needs_login(client):
+    assert client.request("DELETE", "/api/account", json={"password": PASSWORD}).status_code == 401
+
+
+# ---------- invite-only sign-up (closed beta) ----------
+
+SIGNUP = {"username": "newbie", "email": "newbie@example.com", "password": "Long-Pass-2026!", "accept_terms": True}
+
+
+def test_signup_info_says_whether_an_invite_is_needed(client, monkeypatch):
+    assert client.get("/api/signup-info").json() == {"invite_only": False}
+    monkeypatch.setenv("AAI_INVITE_ONLY", "1")
+    assert client.get("/api/signup-info").json() == {"invite_only": True}
+
+
+def test_invite_only_signup_refuses_without_a_valid_code(client, auth, sent, monkeypatch):
+    monkeypatch.setenv("AAI_INVITE_ONLY", "1")
+    auth.store.add_invite("TALON-AAAA-BBBB", "for Dana", 1)
+    n = len(sent)
+    for code in ("", "WRONG", "TALON-AAAA-BBBC"):
+        r = client.post("/signup", json={**SIGNUP, "invite": code})
+        assert r.status_code == 400 and "invit" in r.json()["detail"].lower()
+    assert len(sent) == n   # no e-mail was sent
+
+
+def test_invite_is_used_up_when_the_email_is_confirmed(client, auth, sent, monkeypatch):
+    monkeypatch.setenv("AAI_INVITE_ONLY", "1")
+    auth.store.add_invite("TALON-AAAA-BBBB", "", 1)
+    r = client.post("/signup", json={**SIGNUP, "invite": "talon-aaaa-bbbb"})   # case does not matter
+    assert r.status_code == 201
+    done = client.post("/signup/verify", json={"ticket": r.json()["ticket"], "code": last_code(sent, "verify")})
+    assert done.status_code == 200 and done.json()["status"] == "active"
+    assert auth.store.invites()[0]["uses"] == 1
+    again = client.post("/signup", json={**SIGNUP, "username": "second", "email": "second@example.com", "invite": "TALON-AAAA-BBBB"})
+    assert again.status_code == 400   # used up
+
+
+def test_invite_with_several_uses_and_switch_off(auth):
+    auth.store.add_invite("TALON-CCCC-DDDD", "class", 2)
+    assert auth.store.use_invite("TALON-CCCC-DDDD") and auth.store.use_invite("TALON-CCCC-DDDD")
+    assert not auth.store.use_invite("TALON-CCCC-DDDD") and not auth.store.invite_usable("TALON-CCCC-DDDD")
+    auth.store.add_invite("TALON-EEEE-FFFF")
+    auth.store.disable_invite("TALON-EEEE-FFFF")
+    assert not auth.store.invite_usable("TALON-EEEE-FFFF")
+
+
+def test_signup_without_invite_mode_ignores_codes(client, sent):
+    assert client.post("/signup", json=SIGNUP).status_code == 201
+
+
+# ---------- feedback ----------
+
+def _inv(auth):
+    uid = auth.store.user_by_name(USER)["id"]
+    return uid, auth.store.save_investigation(uid, "a.log", {"requests": 1}, {"filename": "a.log", "sessions": [{"ip": "9.9.9.9"}]})
+
+
+def test_feedback_needs_login(client):
+    assert client.post("/api/feedback", json={"verdict": "comment", "note": "hi"}).status_code == 401
+
+
+def test_verdict_is_saved_and_replaced(client, auth, sent):
+    login(client, sent)
+    _, inv = _inv(auth)
+    body = {"verdict": "false_alarm", "investigation_id": inv, "visitor": "9.9.9.9", "consent": True}
+    assert client.post("/api/feedback", json=body).status_code == 201
+    assert client.post("/api/feedback", json={**body, "verdict": "attack", "note": "sqlmap"}).status_code == 201
+    mine = client.get(f"/api/investigations/{inv}/feedback").json()["verdicts"]
+    assert mine == [{"visitor": "9.9.9.9", "verdict": "attack", "note": "sqlmap"}]   # the second replaced the first
+
+
+def test_verdict_checks_input_and_ownership(client, auth, sent):
+    login(client, sent)
+    _, inv = _inv(auth)
+    other = auth.store.add_user("other", make_record(PASSWORD), email="o@example.com", status="active")
+    foreign = auth.store.save_investigation(other, "b.log", {}, {"filename": "b.log"})
+    assert client.post("/api/feedback", json={"verdict": "attack"}).status_code == 400                       # no investigation or visitor
+    assert client.post("/api/feedback", json={"verdict": "maybe", "investigation_id": inv, "visitor": "x"}).status_code == 422
+    assert client.post("/api/feedback", json={"verdict": "attack", "investigation_id": foreign, "visitor": "x"}).status_code == 404
+    assert client.post("/api/feedback", json={"verdict": "comment"}).status_code == 400                       # empty comment
+    assert client.post("/api/feedback", json={"verdict": "comment", "rating": 9}).status_code == 422
+    assert client.get(f"/api/investigations/{foreign}/feedback").json() == {"verdicts": []}                 # not another user's
+
+
+def test_comment_is_saved_and_only_consented_rows_are_exported(client, auth, sent):
+    login(client, sent)
+    uid, inv = _inv(auth)
+    client.post("/api/feedback", json={"verdict": "comment", "note": "nice", "rating": 5, "consent": False})
+    client.post("/api/feedback", json={"verdict": "attack", "investigation_id": inv, "visitor": "9.9.9.9", "consent": True})
+    rows = auth.store.feedback_export()
+    assert [r["verdict"] for r in rows] == ["attack"]
+
+
+def test_feedback_goes_with_the_investigation_and_the_account(client, auth, sent):
+    login(client, sent)
+    uid, inv = _inv(auth)
+    client.post("/api/feedback", json={"verdict": "attack", "investigation_id": inv, "visitor": "9.9.9.9", "consent": True})
+    assert auth.store.delete_investigation(uid, inv) == 1
+    assert auth.store.feedback_export() == []
+
+
+# ---------- change user name and e-mail ----------
+
+def test_change_username(client, auth, sent):
+    auth.store.add_user("taken", make_record(PASSWORD), email="taken@example.com", status="active")
+    login(client, sent)
+    assert client.post("/api/account/username", json={"username": "newname", "password": "wrong"}).status_code == 400
+    assert client.post("/api/account/username", json={"username": "TAKEN", "password": PASSWORD}).status_code == 409
+    assert client.post("/api/account/username", json={"username": "a", "password": PASSWORD}).status_code == 400
+    r = client.post("/api/account/username", json={"username": "newname", "password": PASSWORD})
+    assert r.status_code == 200 and r.json()["username"] == "newname"
+    assert client.get("/me").json()["username"] == "newname"
+
+
+def test_change_email_needs_a_code_from_the_new_address(client, auth, sent):
+    auth.store.add_user("other", make_record(PASSWORD), email="other@example.com", status="active")
+    login(client, sent)
+    assert client.post("/api/account/email/code", json={"email": "new@example.com", "password": "wrong"}).status_code == 400
+    assert client.post("/api/account/email/code", json={"email": "other@example.com", "password": PASSWORD}).status_code == 409
+    assert client.post("/api/account/email/code", json={"email": EMAIL, "password": PASSWORD}).status_code == 400
+    r = client.post("/api/account/email/code", json={"email": "New@Example.com", "password": PASSWORD})
+    assert r.status_code == 200 and sent[-1][0] == "new@example.com" and sent[-1][2] == "email"
+    code = sent[-1][1]
+    assert client.post("/api/account/email", json={"code": wrong(code)}).status_code == 400
+    assert auth.store.user_by_name(USER)["email"] == EMAIL       # nothing changed yet
+    assert client.post("/api/account/email", json={"code": code}).status_code == 200
+    assert auth.store.user_by_name(USER)["email"] == "new@example.com"
+    assert (EMAIL, None, "email_changed") in sent              # the old address is told
+    assert client.post("/api/account/email", json={"code": code}).status_code == 400   # used once
+
+
+def test_change_email_without_asking_for_a_code(client, sent):
+    login(client, sent)
+    assert client.post("/api/account/email", json={"code": "123456"}).status_code == 400
+
+
+def test_sign_out_everywhere(client, auth, sent):
+    login(client, sent)
+    token = client.cookies.get(COOKIE)
+    assert client.post("/api/account/logout-all").status_code == 204
+    client.cookies.set(COOKIE, token)
+    assert client.get("/me").status_code == 401
+
+
+def test_export_my_data(client, auth, sent):
+    login(client, sent)
+    uid = auth.store.user_by_name(USER)["id"]
+    inv = auth.store.save_investigation(uid, "a.log", {"requests": 1}, {"filename": "a.log", "sessions": [{"ip": "9.9.9.9"}]})
+    client.post("/api/feedback", json={"verdict": "attack", "investigation_id": inv, "visitor": "9.9.9.9"})
+    r = client.get("/api/account/export")
+    assert r.status_code == 200 and "attachment" in r.headers["content-disposition"]
+    data = r.json()
+    assert data["account"]["username"] == USER and "password" not in data["account"]
+    assert [i["filename"] for i in data["investigations"]] == ["a.log"] and data["feedback"][0]["verdict"] == "attack"
+
+
+def test_auto_delete_setting(client, auth, sent):
+    login(client, sent)
+    store = auth.store
+    uid = store.user_by_name(USER)["id"]
+    assert client.get("/api/account/settings").json()["retention_days"] == 0
+    old = store.save_investigation(uid, "old.log", {"requests": 1}, {"filename": "old.log"})
+    new = store.save_investigation(uid, "new.log", {"requests": 1}, {"filename": "new.log"})
+    store._exec("UPDATE investigations SET created_at = created_at - 40 * 86400 WHERE id = ?", (old,))
+    # Never (default): both stay.
+    assert len(client.get("/api/investigations").json()["investigations"]) == 2
+    assert client.post("/api/account/settings", json={"retention_days": 7}).status_code == 400
+    r = client.post("/api/account/settings", json={"retention_days": 30})
+    assert r.status_code == 200 and r.json() == {"retention_days": 30, "removed": 1}
+    names = [i["filename"] for i in client.get("/api/investigations").json()["investigations"]]
+    assert names == ["new.log"] and client.get(f"/api/investigations/{old}").status_code == 404
+    assert client.get("/api/account/settings").json()["retention_days"] == 30
+    # Read paths purge too: age the remaining one past the limit.
+    store._exec("UPDATE investigations SET created_at = created_at - 31 * 86400 WHERE id = ?", (new,))
+    client.get("/api/stats")
+    assert client.get("/api/investigations").json()["investigations"] == []
+
+
+def test_settings_need_login(client):
+    assert client.get("/api/account/settings").status_code == 401
+    assert client.post("/api/account/settings", json={"retention_days": 30}).status_code == 401
