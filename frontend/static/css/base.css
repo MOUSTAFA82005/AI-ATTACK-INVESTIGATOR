@@ -166,12 +166,6 @@ code, .mono { font-family: var(--mono); font-size: .92em; }
 .brand .mark { flex: none; display: block; filter: none; transition: transform .5s var(--ease), filter .5s; }
 .brand:hover .mark { transform: translateX(2px) scale(1.06); filter: none; }
 
-/* The lockup: the final logo file (static/img/lockup.svg: falcon, TALON, red claw lines, INVESTIGATOR).
-   --h is the height of the whole image; the width follows from it. */
-.lockup { --h: 34px; display: inline-flex; align-items: center; text-decoration: none; line-height: 0; }
-.lockup .lockup-img { display: block; width: auto; height: var(--h); }
-.lockup .lockup-slim { display: none; width: var(--h); height: var(--h); }
-
 /* The live falcon (falcon.js). Its eye is the status light; see the state list there. */
 .falcon { display: block; overflow: visible; }
 .falcon .f-eye { transition: transform .25s ease-out; }

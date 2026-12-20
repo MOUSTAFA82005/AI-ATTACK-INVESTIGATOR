@@ -1,6 +1,5 @@
 .auth { min-height: 100vh; display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 16px; padding: 16px; }
 .auth-side { padding: 40px 48px; display: flex; flex-direction: column; gap: 48px; border-radius: var(--r-xl); overflow: hidden; }
-.auth-side .lockup { --h: 44px; }
 .auth-side::before { content: ""; position: absolute; width: 520px; height: 520px; right: -200px; bottom: -160px; border-radius: 50%; pointer-events: none;
   background: conic-gradient(from 0deg, rgba(236, 243, 242, .5), rgba(236, 243, 242, .3), rgba(236, 243, 242, .45), rgba(236, 243, 242, .5));
   filter: blur(70px); opacity: .55; animation: spin 20s linear infinite; }
@@ -33,7 +32,6 @@
 @media (max-width: 860px) {
   .auth { grid-template-columns: 1fr; padding: 10px; gap: 10px; }
   .auth-side { padding: 22px 18px; gap: 18px; }
-  .auth-side .lockup { --h: 36px; }
   .side-copy { margin-top: 0; }
   .side-copy h1 { font-size: 28px; }
   .side-copy p, .side-facts { display: none; }

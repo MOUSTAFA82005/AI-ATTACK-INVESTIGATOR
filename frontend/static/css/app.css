@@ -2,8 +2,7 @@
 .shell { display: grid; grid-template-columns: 272px minmax(0, 1fr); min-height: 100vh; }
 .side { margin: 14px 0 14px 14px; padding: 22px 14px 16px; display: flex; flex-direction: column; gap: 16px;
         position: sticky; top: 14px; height: calc(100vh - 28px); align-self: start; border-radius: var(--r-xl); }
-.side .brand { padding: 0 8px; }
-.side .lockup { --h: 30px; }
+.side .brand { padding: 0 8px; font-size: 16px; }
 .side-new { width: 100%; flex: none; }
 .side-nav { display: grid; gap: 2px; }
 .side-nav a { position: relative; display: flex; align-items: center; gap: 12px; padding: 11px 12px; border-radius: var(--r-m); color: var(--muted);
@@ -275,8 +274,7 @@ dl.facts dd { margin: 0; }
 @media (min-width: 861px) {
   .shell.slim { grid-template-columns: 92px minmax(0, 1fr); }
   .shell.slim .side { padding: 22px 10px 16px; align-items: stretch; }
-  .shell.slim .lbl, .shell.slim .side-top .lockup-img { display: none; }
-  .shell.slim .side-top .lockup-slim { display: block; width: 34px; height: 34px; }
+  .shell.slim .lbl, .shell.slim .side-top .brand .brand-name { display: none; }
   .shell.slim .side-top { flex-direction: column; gap: 14px; }
   .shell.slim .side-top .brand { padding: 0; justify-content: center; }
   .shell.slim .collapse svg { transform: scaleX(-1); }
@@ -290,9 +288,15 @@ dl.facts dd { margin: 0; }
   .shell.slim .who { justify-content: center; flex-direction: column; padding: 10px 4px; gap: 8px; }
 }
 @media (max-width: 860px) { .collapse { display: none; } }
-.side-top .brand { flex: 1; }
+.side-top .brand { flex: 1; gap: 10px; font-size: 14.5px; }
+.side-top .brand .lbl { overflow: hidden; text-overflow: ellipsis; }
+.side-top .brand .mark { width: 32px; height: 32px; flex: none; }
 .code-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .code-row label { font-size: 14px; font-weight: 500; }
+/* Sidebar brand on two lines so the full name fits */
+.side-top .brand .brand-name { display: grid; line-height: 1.05; }
+.brand-name b { font-size: 21px; letter-spacing: .02em; }
+.brand-name small { font-size: 10.5px; font-weight: 600; letter-spacing: .24em; color: var(--muted); margin-top: 3px; }
 
 /* ---------- sidebar: search, counts, recent logs, detection mode ---------- */
 .side-search { display: flex; align-items: center; gap: 9px; padding: 0 10px; height: 40px; border-radius: var(--r-m);
