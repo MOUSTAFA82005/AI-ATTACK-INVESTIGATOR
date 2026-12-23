@@ -50,6 +50,14 @@ MIN_LOGIN_ATTEMPTS = 4  # on one login form, for sites that answer a failed logi
 CLEAR_LOGIN_ATTEMPTS = 6  # below this (4-5 attempts, no clear failures) a session looks like a
 # user who mistyped a few times, so it stays medium risk: a warning
 # for the investigator, not a verdict
+# Safety net under the learned behaviour model (dashboard only, analyze_sessions(failed_login_rule=True)): the
+# model misses some steady password guessing, e.g. 45 refused logins 5 s apart with answers of different sizes.
+# Many refused logins (401/403) on one form with hardly any success need no model. People who mistype, and an
+# office behind one address, get in after a try or two, so most of their attempts are not refused.
+RULE_FAILED_LOGINS = 20
+RULE_FAILED_SHARE = 0.8
+# An app whose key ran out asks for a new one again and again, and is refused: not somebody guessing passwords.
+_RENEWS_KEY = re.compile(r"token|session|refresh|renew", re.I)
 MIN_IDS_PER_RESOURCE = 15  # normal users in run3: at most 4; leaves room for heavy shoppers
 MIN_PROBES = 3  # requests for files like /.env, /.git, *.bak
 MIN_NOT_FOUND = 10  # 404 answers (sites that return 404 for missing pages)
@@ -155,7 +163,7 @@ def field_names(path, body=""):
         try:
             obj = json.loads(b)
             names += list(obj) if isinstance(obj, dict) else []
-        except ValueError:
+        except (ValueError, RecursionError):
             pass
     elif "=" in b:
         names += [k for k, _ in parse_qsl(b, keep_blank_values=True)]
@@ -217,7 +225,17 @@ def add_session_ids(df):
     return d
 
 
-def _one_session(s, learned=None):
+def _guesses_passwords(s):
+    """The failed-login rule on one session: the form that was refused again and again, or None."""
+    tries = s[s["_login"] & ~s["_path0"].str.contains(_RENEWS_KEY)]
+    if len(tries) < RULE_FAILED_LOGINS:
+        return None
+    refused = tries["status"].isin([401, 403]).groupby(tries["_path0"]).agg(["sum", "mean"])
+    refused = refused[(refused["sum"] >= RULE_FAILED_LOGINS) & (refused["mean"] >= RULE_FAILED_SHARE)]
+    return refused["sum"].idxmax() if len(refused) else None
+
+
+def _one_session(s, learned=None, failed_login_rule=False):
     is_login = s["_login"]
     per_form = s[is_login].groupby("_path0").size()
     failed = is_login & s["status"].isin([401, 403])
@@ -257,6 +275,11 @@ def _one_session(s, learned=None):
     rule_bf = stats["failed_logins"] >= MIN_FAILED_LOGINS or stats["login_attempts"] >= MIN_LOGIN_ATTEMPTS
     if learned is not None:  # the context model decided (ml/context_model.py)
         rule_bf = "bruteforce" in learned
+        guessed_form = _guesses_passwords(s) if failed_login_rule and not rule_bf else None
+        if guessed_form is not None:
+            rule_bf = True
+            stats["login_form"], stats["login_attempts"] = guessed_form, int(per_form[guessed_form])
+            stats["failed_login_rule"] = True
     if rule_bf:
         behaviours.append("bruteforce")
         clear = (
@@ -319,11 +342,13 @@ def _one_session(s, learned=None):
     return stats
 
 
-def analyze_sessions(df, context_model=None):
+def analyze_sessions(df, context_model=None, failed_login_rule=False):
     """
     context_model: the learned behaviour model (ml/context_model.py). With it, the model
     decides which requests are brute force / enumeration / scan and the thresholds above
     are not used; without it, the hand-written rules decide (kept as the baseline).
+    failed_login_rule: also call it brute force when a login form refuses one visitor again and again and the
+    model said nothing (RULE_FAILED_LOGINS). Off by default, so the sealed tests stay reproducible.
 
     df: one row per request with columns ip, timestamp, method, path, status,
     and pred (1 if the per-request model called it an attack).
@@ -348,7 +373,7 @@ def analyze_sessions(df, context_model=None):
         learned = d.groupby("session")["_learned"].agg(lambda b: set(b) - {""})
     sessions = pd.DataFrame(
         [
-            _one_session(s, None if learned is None else learned[k]) | {"session": k}
+            _one_session(s, None if learned is None else learned[k], failed_login_rule) | {"session": k}
             for k, s in d.groupby("session", sort=False)
         ]
     )
@@ -381,6 +406,10 @@ def analyze_sessions(df, context_model=None):
     d["behaviour"] = ""
     if learned is not None:
         d["behaviour"] = d.pop("_learned")
+        if "failed_login_rule" in sessions:
+            by_rule = d["session"].map(sessions.set_index("session")["failed_login_rule"].eq(True))
+            d.loc[by_rule & on_form & (d["behaviour"] == ""), "behaviour"] = "bruteforce"
+            sessions = sessions.drop(columns="failed_login_rule")
     else:
         for name in reversed(list(marks)):  # bruteforce wins over enumeration over scan
             d.loc[marks[name], "behaviour"] = name

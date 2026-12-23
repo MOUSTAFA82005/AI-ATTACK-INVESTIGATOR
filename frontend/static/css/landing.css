@@ -343,21 +343,24 @@ main > section:not(.hero):not(.marquee):not(.stats) { margin-top: 140px; }
 @media (max-width: 640px) { .hero-falcon { display: none; } }
 
 /* ------------------------------------------------------------ pricing */
-.plans { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; align-items: stretch; }
-.plan { position: relative; padding: 28px; display: flex; flex-direction: column; gap: 10px; transition: transform .4s var(--ease); }
+.plans { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; align-items: stretch; }
+.plan { position: relative; padding: 26px 22px; display: flex; flex-direction: column; gap: 10px; transition: transform .4s var(--ease); }
 .plan:hover { transform: translateY(-4px); }
 .plan h3 { font-size: 24px; }
 .plan-for { color: var(--muted); font-size: 15px; }
 .plan-price { font: 600 15px/1.2 var(--mono); letter-spacing: .02em; margin: 6px 0 4px; }
 .plan-price strong { font-size: 30px; font-weight: 700; margin-right: 2px; }
-.plan ul { list-style: none; margin: 6px 0 18px; padding: 0; display: grid; gap: 10px; flex: 1; }
+.plan ul { list-style: none; margin: 6px 0 18px; padding: 0; display: grid; gap: 10px; flex: 1; align-content: start; }
 .plan li { display: flex; gap: 10px; align-items: baseline; color: var(--muted); font-size: 15px; }
 .plan li::before { content: ""; width: 8px; height: 8px; border-radius: 3px; background: var(--grad); flex: none; transform: translateY(-1px); }
 .plan .btn { justify-content: center; }
 .plan-best { border-color: rgba(236, 243, 242, .55); box-shadow: 0 0 0 1px rgba(236, 243, 242, .25), 0 24px 60px -20px rgba(236, 243, 242, .45); }
 .plan-tag { position: absolute; top: 18px; right: 18px; font: 600 11.5px/1 var(--mono); letter-spacing: .12em; text-transform: uppercase;
   padding: 7px 10px; border-radius: 999px; background: var(--grad); color: #0e0f12; }
-@media (max-width: 900px) { .plans { grid-template-columns: minmax(0, 1fr); } }
+.plan-year { margin: -4px 0 2px; font-size: 13px; color: var(--muted); }
+.plans-note { margin: 22px 0 0; text-align: center; color: var(--muted); font-size: 14px; }
+@media (max-width: 1180px) { .plans { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 700px) { .plans { grid-template-columns: minmax(0, 1fr); } }
 
 /* ---------------------------------------------------------------- Ink: flat and quiet (no glows, blurs or gradients). */
 .fc-dot.threat, .fc-dot.warn, .fc-dot.clean { box-shadow: none; }
@@ -374,7 +377,7 @@ main > section:not(.hero):not(.marquee):not(.stats) { margin-top: 140px; }
 .hero-falcon { filter: none; }
 .hero-falcon .f-body { opacity: .07; }
 .hero-falcon .f-glow { display: none; }
-.nav, .topnav { -webkit-backdrop-filter: none; backdrop-filter: none; }
+.nav { -webkit-backdrop-filter: none; backdrop-filter: none; }
 /* Numbered section labels: "01 / HOW IT WORKS". */
 .eyebrow { background: none; color: var(--muted); font-weight: 500; }
 .eyebrow i { font-style: normal; color: var(--c-eye); }
@@ -391,3 +394,65 @@ main > section:not(.hero):not(.marquee):not(.stats) { margin-top: 140px; }
 .hero-visual .tape { position: relative; top: -24px; }
 .chip-a { top: -78px; }
 .chip-b, .chip-c { bottom: -34px; }
+/* The four plan cards line up row by row (name, subtitle, price, yearly price, list, button) */
+@media (min-width: 701px) {
+  .plan { display: grid; grid-row: span 6; grid-template-rows: subgrid; row-gap: 10px; }
+  .plan .btn { align-self: end; }
+}
+
+/* ---- site update v3 (sign-in, landing bar and hero, phones): kept last so the phone rules win ---- */
+/* Bar: names stay on one line, and the bar keeps its width while scrolling (it used to shrink and wrap them). */
+.nav .brand, .nav-links a, .nav-actions .btn { white-space: nowrap; flex: none; }
+.nav-links a { transition: color .2s, background .2s, padding .45s var(--ease); }
+.nav.scrolled { max-width: 1080px; gap: 16px; background: #18191d; }   /* solid: the page text must not show through the names */
+.nav.scrolled .nav-links a { padding-left: 7px; padding-right: 7px; }
+@media (max-width: 1180px) { .nav-links { display: none; } .nav-actions { margin-left: auto; } }
+/* Hero: the log card starts level with the first line of the text, whatever the text height is. */
+@media (min-width: 981px) {
+  .hero { align-items: start; align-content: center; }
+  .hero-visual .tape { top: 0; }
+  .hero-falcon { top: -155px; }
+  .chip-a { top: -48px; right: auto; left: 4%; }
+  .chip-b, .chip-c { bottom: -58px; }
+}
+@media (max-width: 980px) { .float-chip { display: none; } }
+/* Phones */
+@media (max-width: 640px) {
+  .hero { padding-top: 32px; padding-bottom: 40px; gap: 40px; }
+  .hero-cta .btn { flex: 1 1 100%; justify-content: center; }
+  .cta .hero-cta .btn { flex: 1 1 100%; }
+  /* The bar: name, Log in. "Create account" is the first big button on the page. */
+  .nav { gap: 8px; padding: 0 8px 0 14px; }
+  .nav .brand { gap: 8px; }
+  .nav .brand .mark { width: 32px; height: 32px; }
+  .nav-actions .nav-login { display: inline-flex; min-height: 40px; }
+  .nav-actions .btn-primary { display: none; }
+  .hero-visual .tape { top: 0; }
+  /* Example log: one line per request, with the result under it inside the same row */
+  .tape-lines li { gap: 2px 10px; padding: 5px 14px 5px 0; min-height: 0; flex: none; }
+  .tape-lines li::before { grid-row: 1 / span 2; height: 100%; min-height: 18px; }
+  .tape-lines .ip, .tape-lines .req { line-height: 1.5; }
+  .tape-lines .tag { margin: 2px 0 3px; }
+  /* Results: a card per test, so both numbers are on screen without sliding the table */
+  .results-table { min-width: 0; }
+  .results-table, .results-table tbody { display: block; }
+  .results-table thead { display: none; }
+  .results-table tbody tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 14px; padding: 20px 0; border-bottom: 1px solid var(--line); }
+  .results-table tbody tr:last-child { border-bottom: 0; }
+  .results-table tbody th, .results-table tbody td { display: block; width: auto; padding: 0; border: 0; }
+  .results-table tbody th, .results-table td:nth-child(2) { grid-column: 1 / -1; width: auto; }
+  .results-table td:nth-child(2) { font: 400 14px/1.4 var(--sans); margin-bottom: 10px; }
+  .results-table td:nth-child(3)::before { content: "Rules only"; }
+  .results-table td:nth-child(4)::before { content: "This system"; }
+  .results-table td:nth-child(n+3)::before { display: block; font: 500 12px/1.2 var(--sans); color: var(--muted); margin-bottom: 8px; }
+  .foot-cols a { padding-top: 6px; padding-bottom: 6px; }
+}
+
+/* The big falcon behind the hero reaches past the right edge between 1180 and 1440 wide: no sideways scroll for it */
+html, body { overflow-x: clip; }
+/* The Beta tag keeps its small size inside the bar (".brand span" above would make it 15px on phones) */
+.brand .beta-tag { margin-left: 2px; }
+@media (max-width: 400px) { .nav .brand { gap: 6px; } }
+/* Beta tag in the bar: 8px from the name (the bar's own gap is 10px), centred on the capitals */
+.nav .brand .beta-tag { margin-left: -2px; }
+@media (max-width: 400px) { .nav .brand .beta-tag.beta-tag { --tag: 14px; --word: 6px; margin-left: 2px; padding: 0 5px; top: -.5px; } }

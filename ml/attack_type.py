@@ -25,7 +25,7 @@ import joblib
 import pandas as pd
 
 from ml.detector import ROOT, to_frame
-from ml.features import _COMPILED, _TAUTOLOGY, _dec, new_family_hits, user_values, value_features
+from ml.features import _COMPILED, _TAUTOLOGY, _dec, new_family_hits, squeeze, user_values, value_features
 
 OLD_TYPES = ["sqli", "xss", "traversal", "cmdi"]
 NEW_TYPES = ["ssrf", "xxe", "ssti", "nosql", "log4shell", "ldap", "xpath"]
@@ -53,7 +53,7 @@ _TIE_ORDER = [
 def rule_scores(method, path, body=""):
     """Number of matching patterns per attack family, plus probe marks for scan."""
     url_path = _dec(str(path or "").split("?", 1)[0]).lower()
-    text = "\n".join(user_values(path, body)).lower()
+    text = squeeze("\n".join(user_values(path, body)).lower())
     s = {}
     for fam, pats in _COMPILED.items():
         hits = sum(bool(p.search(text)) for p in pats)

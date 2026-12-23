@@ -15,16 +15,20 @@ Account:  POST /api/account/code                  -> e-mails a code for the pass
           GET/POST /api/account/settings {retention_days} -> auto-delete saved investigations after 30/90/365 days, or never (0)
           GET  /api/account/export                -> everything stored for this account, as one JSON file
           DELETE /api/account {password}          -> deletes the account and everything saved in it
+          POST /api/account/disconnect {provider, password} -> Google/GitHub no longer opens this account
+Google and GitHub sign-in: backend/app/social.py. An account made that way has no password; the owner sets
+one with an e-mailed code (POST /api/account/password), and the actions above that need a password need that first.
 """
 
+import json
 import os
 import time
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
-from fastapi.responses import JSONResponse
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
-from backend.app import mailer
+from backend.app import mailer, plans
 from backend.app.auth import (
     ACCOUNT_MAX_FAILURES,
     ACCOUNT_WINDOW,
@@ -56,6 +60,9 @@ router = APIRouter()
 NOT_READY = "No account yet. Create one on the sign-up page."
 
 
+SIGNUPS_MAX = 20  # accounts one address may ask for ...
+SIGNUPS_WINDOW = 3600  # ... per hour: each one sends an e-mail, and the mail account has a daily limit
+EMAIL_CHANGES_MAX = 5  # codes to new addresses one account may ask for per hour (MAIL_WINDOW)
 UNCONFIRMED_SECONDS = 24 * 3600  # a sign-up that never confirmed its e-mail frees its name after a day
 
 
@@ -107,8 +114,13 @@ class DeleteAccount(BaseModel):
     password: str = Field(max_length=512)
 
 
+class Disconnect(BaseModel):
+    provider: str = Field(pattern="^(google|github)$")
+    password: str = Field(max_length=512)
+
+
 class PasswordChange(BaseModel):
-    current_password: str = Field(max_length=512)
+    current_password: str = Field(default="", max_length=512)  # not needed when the account has no password yet
     new_password: str = Field(max_length=512)
     code: str = Field(max_length=16)
 
@@ -194,6 +206,11 @@ def signup(body: SignUp, request: Request):
     problem = username_problem(name) or email_problem(email) or password_problem(body.password, name, email)
     if problem:
         raise HTTPException(400, problem)
+    signups = f"signup:{client}"
+    wait = auth.retry_after(signups, limit=SIGNUPS_MAX, window=SIGNUPS_WINDOW)
+    if wait:
+        raise _too_many(wait)
+    auth.record_failure(signups, window=SIGNUPS_WINDOW)
     auth.record_failure(client)  # every sign-up counts, so nobody can create accounts in bulk
     auth.store.delete_unconfirmed(time.time() - UNCONFIRMED_SECONDS)
     user = auth.store.user_by_email(email)
@@ -250,6 +267,21 @@ def signup_verify(body: Code, request: Request):
 
 
 # ------------------------------------------------------------------ login (two steps)
+def open_session(response, request, user_id):
+    """The last step of every way to log in: notes the time and sets the session cookie."""
+    auth = get_auth()
+    auth.store.update_user(user_id, last_login=time.time())
+    response.set_cookie(
+        COOKIE,
+        auth.start_session(user_id),
+        max_age=SESSION_SECONDS,
+        httponly=True,
+        samesite="strict",
+        secure=is_https(request),
+        path="/",
+    )
+
+
 @router.post("/login")
 def login(body: Credentials, request: Request):
     auth = get_auth()
@@ -284,22 +316,13 @@ def login_code(body: Code, request: Request, response: Response):
     _code_result(
         auth.check_ticket_code(body.ticket, "login", body.code),
         client,
-        "The login has expired. Enter your password again.",
+        "The login has expired. Log in again.",
         account,
     )
     if user is None or user["status"] != "active":
-        raise HTTPException(401, "The login has expired. Enter your password again.")
+        raise HTTPException(401, "The login has expired. Log in again.")
     auth.clear_failures(client)
-    auth.store.update_user(user["id"], last_login=time.time())
-    response.set_cookie(
-        COOKIE,
-        auth.start_session(user["id"]),
-        max_age=SESSION_SECONDS,
-        httponly=True,
-        samesite="strict",
-        secure=is_https(request),
-        path="/",
-    )
+    open_session(response, request, user["id"])
 
 
 @router.post("/code/resend")
@@ -336,7 +359,10 @@ def me(user=Depends(require_user)):
         "email": u["email"],
         "created_at": u["created_at"],
         "last_login": u["last_login"],
-        "plan": u.get("plan") or "free",
+        "plan": plans.plan_of(u),
+        "has_password": bool(u["has_password"]),
+        "tour": not u["tour_done"],  # true = show the first-visit tour
+        "connected": get_auth().store.identities(user["id"]),
     }
 
 
@@ -369,14 +395,15 @@ def account_code(request: Request, user=Depends(require_user)):
 
 @router.post("/api/account/password", status_code=204)
 def change_password(body: PasswordChange, request: Request, response: Response, user=Depends(require_user)):
-    """Needs the current password AND an e-mailed code. Logs out every session of this account."""
+    """Needs the current password (when there is one) AND an e-mailed code. Logs out every session of this account."""
     auth = get_auth()
     account = f"account:{user['id']}"
     client = _limited(request, account)
     problem = password_problem(body.new_password, user["username"], user.get("email") or "")
     if problem:
         raise HTTPException(400, problem)
-    if auth.check_password(user["email"] or user["username"], body.current_password) is None:
+    has_password = auth.store.user_by_id(user["id"])["has_password"]
+    if has_password and auth.check_password(user["email"] or user["username"], body.current_password) is None:
         _fail(client, account)
         raise HTTPException(400, "The current password is wrong.")
     ticket = _change_tickets.get(user["id"])
@@ -408,11 +435,7 @@ def delete_account(body: DeleteAccount, request: Request, response: Response, us
     """The user deletes their own account, all saved investigations, usage and trusted addresses
     (they go with the account row). Needs the current password, so a stolen session cannot do it."""
     auth = get_auth()
-    account = f"account:{user['id']}"
-    client = _limited(request, account)
-    if auth.check_password(user["email"] or user["username"], body.password) is None:
-        _fail(client, account)
-        raise HTTPException(400, "The password is wrong.")  # 400, not 401: a 401 would send the page to the login screen
+    _check_password(user, body.password, request)
     auth.end_sessions_of(user["id"])
     _change_tickets.pop(user["id"], None)
     auth.store.delete_user(user["id"])
@@ -421,6 +444,8 @@ def delete_account(body: DeleteAccount, request: Request, response: Response, us
 
 def _check_password(user, password, request):
     auth = get_auth()
+    if not auth.store.user_by_id(user["id"])["has_password"]:
+        raise HTTPException(400, "Set a password first, in the Password tab.")
     account = f"account:{user['id']}"
     client = _limited(request, account)
     if auth.check_password(user["email"] or user["username"], password) is None:
@@ -458,12 +483,21 @@ def email_change_code(body: NewEmail, request: Request, user=Depends(require_use
     if email == (user.get("email") or "").lower():
         raise HTTPException(400, "This is already your e-mail address.")
     _check_password(user, body.password, request)
-    other = auth.store.user_by_email(email)
-    if other is not None and other["id"] != user["id"]:
-        raise HTTPException(409, "Another account uses this e-mail address.")
+    changes = f"email-change:{user['id']}"
+    wait = auth.retry_after(changes, limit=EMAIL_CHANGES_MAX, window=MAIL_WINDOW)
+    if wait:  # otherwise one account could send our e-mails to any number of strangers
+        raise _too_many(wait)
+    auth.record_failure(changes, window=MAIL_WINDOW)
     old = _email_changes.pop(user["id"], None)
     if old:
         auth.end_tickets_of(user["id"], "email")
+    other = auth.store.user_by_email(email)
+    if other is not None and other["id"] != user["id"]:
+        # The same answer as for a free address, as on the sign-up page: nobody can test who has an account here.
+        ticket, _ = auth.start_ticket(None, "email", decoy_email=email)
+        _send(email, None, "exists")
+        _email_changes[user["id"]] = (email, ticket)
+        return {"sent_to": masked(email)}
     ticket, code = auth.start_ticket(user["id"], "email")
     _send(email, code, "email")
     _email_changes[user["id"]] = (email, ticket)
@@ -498,11 +532,25 @@ def change_email(body: EmailCode, request: Request, user=Depends(require_user)):
     return {"email": email}
 
 
+@router.post("/api/account/disconnect", status_code=204)
+def disconnect(body: Disconnect, request: Request, user=Depends(require_user)):
+    """Google or GitHub no longer opens this account. The password is needed, so there is always a way in."""
+    _check_password(user, body.password, request)
+    if not get_auth().store.remove_identity(user["id"], body.provider):
+        raise HTTPException(404, "This account is not connected.")
+
+
 @router.post("/api/account/logout-all", status_code=204)
 def logout_everywhere(response: Response, user=Depends(require_user)):
     """Sign out on every device (this one too), e.g. after using a shared computer."""
     get_auth().end_sessions_of(user["id"])
     response.delete_cookie(COOKIE, path="/")
+
+
+@router.post("/api/account/tour-done", status_code=204)
+def tour_done(user=Depends(require_user)):
+    """The first-visit tour was finished or skipped: it does not open by itself again, on any device."""
+    get_auth().store.update_user(user["id"], tour_done=1)
 
 
 @router.get("/api/account/settings")
@@ -523,14 +571,33 @@ def save_settings(body: Settings, user=Depends(require_user)):
 
 @router.get("/api/account/export")
 def export_my_data(user=Depends(require_user)):
-    """A copy of everything stored for this account (the right to a copy, see the Privacy Policy)."""
+    """A copy of everything stored for this account (the right to a copy, see the Privacy Policy). The parts of a
+    report that the plan does not open are left out, as everywhere else. Saved investigations have no limit, so
+    they are read and sent one at a time: the whole copy is never in memory."""
     store = get_auth().store
-    items = [store.investigation(user["id"], i["id"]) for i in store.investigations(user["id"])]
-    body = {
-        "account": {k: user.get(k) for k in ("username", "email", "plan", "status", "created_at", "last_login")},
-        "investigations": [i for i in items if i is not None],
+    row = store.user_by_id(user["id"])
+    plan = plans.plan_of(row)
+    rest = {
+        "account": {**{k: row.get(k) for k in ("username", "email", "status", "created_at", "last_login")}, "plan": plan},
+        "connected_sign_in": store.identities(user["id"]),
         "trusted_addresses": [dict(t) for t in store.trusted(user["id"])],
         "feedback": store.feedback_of_user(user["id"]),
         "exported_at": time.time(),
     }
-    return JSONResponse(body, headers={"Content-Disposition": 'attachment; filename="talon-my-data.json"'})
+    ids = [i["id"] for i in store.investigations(user["id"])]
+
+    def parts():
+        yield json.dumps(rest)[:-1] + ', "investigations": ['
+        first = True
+        for inv_id in ids:
+            item = store.investigation(user["id"], inv_id)
+            if item is None:  # deleted since the list was read
+                continue
+            yield ("" if first else ",") + json.dumps(plans.gate(item, plan))
+            first = False
+        yield "]}"
+
+    return StreamingResponse(
+        parts(), media_type="application/json",
+        headers={"Content-Disposition": 'attachment; filename="talon-my-data.json"'},
+    )

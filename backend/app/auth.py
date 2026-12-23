@@ -22,6 +22,7 @@ import argparse
 import getpass
 import hashlib
 import hmac
+import ipaddress
 import os
 import re
 import secrets
@@ -47,6 +48,8 @@ ACCOUNT_MAX_FAILURES = 10  # wrong passwords or codes for ONE account, from any 
 ACCOUNT_WINDOW = 15 * 60  # ... in this many seconds (stops slow guessing from many addresses)
 MAIL_MAX = 5  # e-mails to one address ...
 MAIL_WINDOW = 3600  # ... per hour (nobody can flood someone's inbox through the sign-up page)
+LONGEST_WINDOW = 3600  # no limit looks further back than this
+MAX_KEYS = 10_000  # counters kept before the old ones are swept out
 MIN_PASSWORD_LENGTH = 12
 MAX_PASSWORD_LENGTH = 256
 USERNAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{2,31}$")
@@ -181,7 +184,7 @@ class Auth:
 
     def __init__(self, store):
         self.store = store
-        self._sessions = {}  # token -> [user id, expiry time, last request time]
+        self._sessions = {}  # token -> [user id, expiry time, last request time, salt of the password at login]
         self._tickets = {}  # ticket -> dict(user, purpose, code hash, expiry, tries, sent)
         self._failures = defaultdict(deque)  # key -> times of recent events (failures, e-mails sent)
         self._lock = threading.Lock()
@@ -226,6 +229,10 @@ class Auth:
     def record_failure(self, key, now=None, window=FAILURE_WINDOW):
         now = time.monotonic() if now is None else now
         with self._lock:
+            if len(self._failures) >= MAX_KEYS:  # somebody tries thousands of names or addresses: drop the old ones
+                old = [k for k, q in self._failures.items() if not q or now - q[-1] >= LONGEST_WINDOW]
+                for k in old:
+                    del self._failures[k]
             self._recent(key, now, window)
             self._failures[key].append(now)
 
@@ -312,11 +319,12 @@ class Auth:
     def start_session(self, user_id, now=None):
         now = time.time() if now is None else now
         token = secrets.token_urlsafe(32)
+        user = self.store.user_by_id(user_id)
         with self._lock:
             self._sessions = {
                 t: v for t, v in self._sessions.items() if v[1] > now and now - v[2] < SESSION_IDLE_SECONDS
             }
-            self._sessions[token] = [user_id, now + SESSION_SECONDS, now]
+            self._sessions[token] = [user_id, now + SESSION_SECONDS, now, user["password"]["salt"] if user else None]
         return token
 
     def user_for(self, token, now=None):
@@ -334,7 +342,8 @@ class Auth:
                 return None
             entry[2] = now
         user = self.store.user_by_id(entry[0])
-        if user is None or user["status"] != "active":
+        # A new password (also one set with the reset-password command) ends every older login.
+        if user is None or user["status"] != "active" or user["password"]["salt"] != entry[3]:
             self.end_session(token)
             return None
         return {"id": user["id"], "username": user["username"], "email": user["email"]}
@@ -366,11 +375,23 @@ BEHIND_PROXY = os.environ.get("AAI_BEHIND_PROXY") == "1"
 
 
 def client_address(request: Request):
+    address = request.client.host if request.client else "unknown"
     if BEHIND_PROXY:
         forwarded = request.headers.get("x-forwarded-for", "")
         if forwarded.strip():
-            return forwarded.split(",")[-1].strip()
-    return request.client.host if request.client else "unknown"
+            address = forwarded.split(",")[-1].strip()
+    return _one_client(address)
+
+
+def _one_client(address):
+    """An IPv6 customer gets at least a /64 (more addresses than anyone can count), so all of it is one client."""
+    try:
+        ip = ipaddress.ip_address(address)
+    except ValueError:
+        return address
+    if ip.version == 4:
+        return address
+    return str(ip.ipv4_mapped) if ip.ipv4_mapped else str(ipaddress.ip_network((int(ip), 64), strict=False))
 
 
 def is_https(request: Request):
@@ -455,9 +476,9 @@ def main(argv=None):
     p = sub.add_parser("set-email", help="change the e-mail address of an account")
     p.add_argument("account", help="user name or e-mail")
     p.add_argument("email")
-    p = sub.add_parser("set-plan", help="change the plan of an account (free, pro or partner)")
+    p = sub.add_parser("set-plan", help="change the plan of an account (free, pro, max or ultra)")
     p.add_argument("account", help="user name or e-mail")
-    p.add_argument("plan", choices=["free", "pro", "partner"])
+    p.add_argument("plan", type=str.lower, choices=["free", "pro", "max", "ultra"])  # "Pro" works too
     p = sub.add_parser("rename", help="change the user name of an account")
     p.add_argument("account", help="user name or e-mail")
     p.add_argument("username")
@@ -546,6 +567,8 @@ def main(argv=None):
     if args.cmd == "set-plan":
         store.update_user(user["id"], plan=args.plan)
         print(f"'{user['username']}' is now on the {args.plan} plan.")
+        # AAI_DB left over in the terminal (for example from the beta server) sends the change to another file.
+        print(f"Database: {os.environ.get('AAI_DB') or 'var/app.db'}")
         return 0
     if args.cmd == "rename":
         name = normal_username(args.username)

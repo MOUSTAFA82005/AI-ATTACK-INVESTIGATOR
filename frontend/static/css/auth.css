@@ -60,3 +60,39 @@ label.check a { color: var(--text); text-decoration: underline; }
 .grad-text { color: var(--c-eye); -webkit-text-fill-color: var(--c-eye); background: none; }
 /* Red brand: the open tab (Log in / Create account) is marked in red. */
 .tabs a[aria-selected="true"] { background: rgba(229, 72, 77, .14); color: #ff8a8e; }
+
+/* Google and GitHub */
+.social { margin-top: 18px; }
+.social-row { display: grid; gap: 10px; }
+.btn-social { width: 100%; justify-content: center; gap: 10px; padding: 11px 16px; font-size: 15px; background: var(--c-bg); color: var(--c-ink); border: 1px solid var(--line-strong); }
+.btn-social:hover { border-color: var(--muted); }
+.btn-social[hidden] { display: none; }
+.btn-social img { flex: none; }
+.or { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; color: var(--muted); font-size: 13.5px; }
+.or::before, .or::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+
+/* The left card is always one screen tall and stays put, however long the form beside it gets. */
+@media (min-width: 861px) {
+  .auth-side { position: sticky; top: 16px; align-self: start; height: calc(100vh - 32px); height: calc(100dvh - 32px); min-height: 520px; }
+}
+
+/* Computers: a tighter form, so signing up fits on one laptop screen. */
+@media (min-width: 861px) {
+  .auth-main { padding: 0 24px; }
+  .auth-card { padding: 24px 28px; }
+  .side-falcon { width: 52px; height: 52px; margin-bottom: 10px; }
+  .tabs { margin-bottom: 16px; }
+  .tabs a { padding: 7px 12px; }
+  .view { gap: 12px; }
+  .view h2 { font-size: 26px; }
+  .auth-card .input:not(.code) { padding-top: 10px; padding-bottom: 10px; }
+  .auth-card label.check { margin: 0; }
+  .auth-card .beta-note, .auth-card .beta-line { margin: 0; }
+  .btn-wide { padding-top: 11px; padding-bottom: 11px; }
+  .social { margin-top: 14px; }
+  .or { margin-bottom: 12px; }
+  .social-row { display: flex; flex-wrap: wrap; }
+  .btn-social { flex: 1 1 180px; width: auto; padding: 10px 8px; gap: 8px; font-size: 14px; white-space: nowrap; }
+}
+/* Beta tag beside the name on log in and sign up: 8px away (the brand's gap is 10px) */
+.auth-side .brand .beta-tag { margin-left: -2px; }

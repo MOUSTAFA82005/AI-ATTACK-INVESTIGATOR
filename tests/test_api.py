@@ -78,6 +78,7 @@ def client(monkeypatch):
     # saved investigations go to an in-memory database.
     store = Store(":memory:")
     uid = store.add_user("tester", make_record("tester-password"), email="tester@example.com", status="active")
+    store.update_user(uid, plan="max")  # the analysis tests see the whole report; plans are tested in test_plans.py
     monkeypatch.setattr(auth_module, "auth", Auth(store))
     monkeypatch.setitem(main.app.dependency_overrides, main.require_user, lambda: {"id": uid, "username": "tester"})
     c = TestClient(main.app)

@@ -8,7 +8,9 @@ has to open the full results.
 from collections import Counter
 
 from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import JSONResponse
 
+from backend.app import plans
 from backend.app.auth import get_auth, require_user
 
 router = APIRouter()
@@ -118,7 +120,10 @@ def statistics(items):
 @router.get("/api/investigations")
 def list_investigations(user=Depends(require_user)):
     get_auth().store.purge_old(user["id"])
-    return {"investigations": get_auth().store.investigations(user["id"])}
+    items = get_auth().store.investigations(user["id"])
+    if not plans.can(user, "stages"):  # saved on a bigger plan, read on a smaller one
+        items = [{**it, "stages": {}} for it in items]
+    return {"investigations": items}
 
 
 @router.get("/api/investigations/{inv_id}")
@@ -127,7 +132,9 @@ def get_investigation(inv_id: int, user=Depends(require_user)):
     result = get_auth().store.investigation(user["id"], inv_id)
     if result is None:
         raise HTTPException(404, "No such investigation.")
-    return result
+    # Saved in full, shown as the plan allows today. Written here, in the worker thread: a big result must not
+    # stop the site.
+    return JSONResponse(plans.gate(result, plans.account_plan(user)))
 
 
 @router.delete("/api/investigations/{inv_id}", status_code=204)
@@ -139,4 +146,11 @@ def delete_investigation(inv_id: int, user=Depends(require_user)):
 @router.get("/api/stats")
 def stats(user=Depends(require_user)):
     get_auth().store.purge_old(user["id"])
-    return statistics(get_auth().store.investigations(user["id"]))
+    out = statistics(get_auth().store.investigations(user["id"]))
+    if not plans.can(user, "attackers"):  # attackers across logs: the Attackers page, Max and above
+        out["top_attackers"] = []
+        out["locked"] = ["attackers"]
+    if not plans.can(user, "stages"):
+        out["stages"] = {st: 0 for st in out["stages"]}
+        out["recent"] = [{**it, "stages": {}} for it in out["recent"]]
+    return out

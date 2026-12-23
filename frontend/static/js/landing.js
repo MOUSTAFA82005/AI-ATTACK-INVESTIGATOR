@@ -172,7 +172,7 @@
       .then((r) => (r.ok ? r.json() : Promise.reject()))
       .then((h) => {
         status.classList.add(h.model_loaded ? "ok" : "warn");
-        text.textContent = h.model_loaded ? "All systems running · models loaded" : "Server up · models not loaded";
+        text.textContent = h.model_loaded ? "All systems running" : "Analysis is unavailable right now";
       })
       .catch(() => { status.classList.add("bad"); text.textContent = "Server not reachable"; });
   }

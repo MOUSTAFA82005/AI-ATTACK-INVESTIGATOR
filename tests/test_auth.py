@@ -581,22 +581,31 @@ def test_uploaded_filename_is_cleaned():
 
 
 def test_one_analysis_per_account_and_a_global_cap():
+    # A log that cannot start yet waits for its turn; only after the wait does the server say it is busy.
+    import asyncio
     from fastapi import HTTPException
     jobs = main._Jobs()
-    jobs.start(1)
+    assert jobs.try_start(1)
+    assert not jobs.try_start(1)                    # one per account
+    assert jobs.try_start(2)
+    assert not jobs.try_start(3)                    # global cap (MAX_JOBS = 2)
     with pytest.raises(HTTPException) as e:
-        jobs.start(1)
-    assert e.value.status_code == 429
-    jobs.start(2)
-    with pytest.raises(HTTPException) as e:
-        jobs.start(3)
+        asyncio.run(jobs.start_when_free(3, wait=0.3))
     assert e.value.status_code == 503
-    jobs.end(1)
-    jobs.start(3)
+
+    async def free_later():
+        await asyncio.sleep(0.3)
+        jobs.end(1)
+
+    async def both():
+        await asyncio.gather(jobs.start_when_free(3, wait=5), free_later())
+    asyncio.run(both())                             # waited, then started once a place was free
+    assert not jobs.try_start(3)
 
 
 def test_saved_investigations_are_capped(client, auth, sent, monkeypatch):
     login(client, sent)
+    auth.store.update_user(auth.store.user_by_name(USER)["id"], plan="pro")  # Free saves nothing
     monkeypatch.setattr(main, "MAX_SAVED", 0)
     assert upload(client, "/investigate").status_code == 409
 
@@ -752,7 +761,9 @@ def test_change_email_needs_a_code_from_the_new_address(client, auth, sent):
     auth.store.add_user("other", make_record(PASSWORD), email="other@example.com", status="active")
     login(client, sent)
     assert client.post("/api/account/email/code", json={"email": "new@example.com", "password": "wrong"}).status_code == 400
-    assert client.post("/api/account/email/code", json={"email": "other@example.com", "password": PASSWORD}).status_code == 409
+    # An address that has an account gets the same answer as a free one; its owner is told and no code exists.
+    assert client.post("/api/account/email/code", json={"email": "other@example.com", "password": PASSWORD}).status_code == 200
+    assert sent[-1] == ("other@example.com", None, "exists")
     assert client.post("/api/account/email/code", json={"email": EMAIL, "password": PASSWORD}).status_code == 400
     r = client.post("/api/account/email/code", json={"email": "New@Example.com", "password": PASSWORD})
     assert r.status_code == 200 and sent[-1][0] == "new@example.com" and sent[-1][2] == "email"
@@ -815,3 +826,12 @@ def test_auto_delete_setting(client, auth, sent):
 def test_settings_need_login(client):
     assert client.get("/api/account/settings").status_code == 401
     assert client.post("/api/account/settings", json={"retention_days": 30}).status_code == 401
+
+
+def test_the_tour_opens_once_for_a_new_account(client, auth, sent):
+    login(client, sent)
+    assert client.get("/me").json()["tour"] is True
+    assert client.post("/api/account/tour-done").status_code == 204
+    assert client.get("/me").json()["tour"] is False
+    client.cookies.clear()
+    assert client.post("/api/account/tour-done").status_code == 401

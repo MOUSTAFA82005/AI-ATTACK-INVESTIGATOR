@@ -1,9 +1,37 @@
 # Caddy gets and renews the HTTPS certificate for TALON_DOMAIN by itself.
+{
+	servers {
+		# A client that sends its headers or its login form a byte at a time does not hold a connection open.
+		# (Uploads have no time limit here: a big log over a slow line takes minutes.)
+		timeouts {
+			read_header 15s
+			idle 2m
+		}
+		max_header_size 32KB
+	}
+}
+
 {$TALON_DOMAIN} {
 	encode zstd gzip
-	reverse_proxy app:8000
 	header -Server
-	request_body {
-		max_size 60MB
+
+	# Only a log upload may be big. 210MB = the largest plan (200 MB) and the form around the file;
+	# the app itself refuses anything above the plan of the account before it reads the file.
+	@upload path /investigate /analyze
+	handle @upload {
+		request_body {
+			max_size 210MB
+		}
+		reverse_proxy app:8000
 	}
+	handle {
+		request_body {
+			max_size 64KB
+		}
+		reverse_proxy app:8000
+	}
+}
+
+www.{$TALON_DOMAIN} {
+	redir https://{$TALON_DOMAIN}{uri} permanent
 }

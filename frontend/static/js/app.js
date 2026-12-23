@@ -11,6 +11,42 @@
     quiet: ["Quiet", "Threshold 0.8. Fewer false alarms, misses more attacks."],
   };
   let me = null;
+  // On a plan that cannot save (Free) the last report is kept in this browser only, for 24 hours, so a refresh
+  // does not lose it: one IndexedDB record { user, at, data }, where data is exactly what the server sent this
+  // account (locked parts are already absent). Removed on log out, for another account and after 24 hours.
+  // Every failure (private mode, quota) is silent: the page then works as if nothing was kept.
+  const Keep = (() => {
+    const DB = "talon-keep", ST = "last", KEY = "report", DAY = 24 * 3600 * 1000;
+    const open = () => new Promise((ok, no) => {
+      const q = indexedDB.open(DB, 1);
+      q.onupgradeneeded = () => q.result.createObjectStore(ST);
+      q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error);
+    });
+    const run = async (mode, fn) => {
+      const db = await open();
+      try {
+        return await new Promise((ok, no) => {
+          const tx = db.transaction(ST, mode), r = fn(tx.objectStore(ST));
+          tx.oncomplete = () => ok(r.result); tx.onerror = tx.onabort = () => no(tx.error);
+        });
+      } finally { db.close(); }
+    };
+    const clear = () => run("readwrite", (s) => s.delete(KEY)).catch(() => {});
+    return {
+      put: (user, data) => run("readwrite", (s) => s.put({ user, at: Date.now(), data }, KEY)).catch(() => {}),
+      async get(user) {
+        try {
+          const r = await run("readonly", (s) => s.get(KEY));
+          if (!r) return null;
+          if (r.user !== user || !(Date.now() - r.at < DAY)) { await clear(); return null; }
+          return r.data;
+        } catch { return null; }
+      },
+      clear,
+    };
+  })();
+  const keepUser = () => me && me.username;
+  const outTo = async (url) => { await Promise.race([Keep.clear(), new Promise((ok) => setTimeout(ok, 800))]); location.replace(url); };
   const put = (...nodes) => view.replaceChildren(...nodes.filter(Boolean));
   let mode = "sensitive";
   try { if (localStorage.getItem("aai-mode") === "quiet") mode = "quiet"; } catch { /* private mode */ }
@@ -51,7 +87,8 @@
     const k = $("#page-kicker");
     if (k) {
       const name = i < 0 ? (route === "new" ? "NEW INVESTIGATION" : String(route || "").toUpperCase()) : links[i].title.split(" ")[0].toUpperCase();
-      k.replaceChildren(el("i", {}, i < 0 ? "··" : String(i + 1).padStart(2, "0")), ` / ${name}`);
+      if (i < 0) k.replaceChildren(name);   // a page without a number: only its name
+      else k.replaceChildren(el("i", {}, String(i + 1).padStart(2, "0")), ` / ${name}`);
     }
   }
   function closeMenu() {
@@ -75,7 +112,7 @@
     try {
       if (name === "new") { setNav("new"); return renderNew(); }
       if (name === "history") { setNav("history"); return await renderHistory(); }
-      if (name === "attackers") { setNav("attackers"); return await renderAttackers(); }
+      if (name === "attackers") { setNav("attackers"); return await renderAttackers(arg); }
       if (name === "recent") { setNav("recent"); return await renderRecent(); }
       if (name === "notifications") { setNav("notifications"); return await renderNotifications(arg || "all"); }
       if (name === "search") { setNav("search"); return await renderSearch(); }
@@ -105,6 +142,12 @@
     loading();
     const s = await call("/api/stats");
     if (!s.investigations) {
+      const p = await myPlan();
+      if (!opens(p, "save")) {
+        put(emptyState("Your reports are not saved on Free", "Your last report stays in this browser for 24 hours. Pro keeps your investigations and shows your totals here."),
+          el("p", { class: "center" }, soon("Pro")));
+        return;
+      }
       put(emptyState("No investigations yet", "The falcon is waiting. Upload an access log to see who attacked the site, how far they got and what to block."));
       return;
     }
@@ -120,14 +163,18 @@
         kpi("Visitors flagged", num(t.sessions_flagged), `of ${num(t.sessions_total)} visitors`),
         kpi("Suggested blocks", num(blocked), `${num(s.actions.rate_limit || 0)} rate limits`)),
       el("div", { class: "grid grid-2" },
-        panel("Attack requests per log", `last ${s.trend.length} investigations`, trendChart(s.trend)),
+        panel("Attack requests per log", `last ${s.trend.length} investigations`, trendChart(s.trend, Math.min(8, Object.keys(s.types).length))),
         panel("Attack types", "requests, all logs", typeBars(s.types))),
       el("div", { class: "grid grid-2e" },
-        panel("Visitors by risk", "all visitors, all logs", levelStack(s.levels)),
+        panel("Visitors by risk", `${num(s.levels.none || 0)} more with no risk`, levelRows(s.levels)),
         panel("How far attackers got", "visitors that reached each stage", stageBars(s.stages))),
       el("div", { class: "grid grid-2" },
-        panel("Most dangerous visitors", "highest risk seen", attackersTable(s.top_attackers)),
-        panel("Recent investigations", null, recentList(s.recent))),
+        (s.locked || []).includes("attackers")
+          ? panel("Most dangerous visitors", "across all your logs", lockBox("Attackers across your logs", "Follow the same attacker through every log you saved, with one block list.", "Max"))
+          : panel("Most dangerous visitors", "highest risk seen", [attackersTable(s.top_attackers),
+            s.top_attackers.length && s.top_attackers.length < FEW ? nextStep("#/attackers", "See every attacker", "All your logs, with one block list.") : null]),
+        panel("Recent investigations", null, [recentList(s.recent),
+          s.recent.length < FEW ? nextStep("#/new", "Investigate another log", "Compare another day, or another site.") : null])),
     );
   }
   /** The falcon's verdict on one log: red eye when attacks were found, green when it looks clean. */
@@ -151,8 +198,34 @@
     return el("section", { class: "panel" }, el("div", { class: "panel-head" }, el("h2", {}, title), sub ? el("span", { class: "panel-sub" }, sub) : null), body);
   }
 
-  function trendChart(trend) {
-    const W = 640, H = 220, L = 44, B = 28, T = 10;
+  // ---------------------------------------------------------------- plans (backend/app/plans.py)
+  // The server takes out what a plan does not open; these boxes say what is missing and where to get it.
+  let planCache = null;
+  /** The account's plan, fetched once per page load (and again after a new analysis). */
+  function myPlan(fresh = false) {
+    if (fresh || !planCache) planCache = call("/api/plan").catch(() => null);
+    return planCache;
+  }
+  const opens = (p, f) => !p || (p.opens || []).includes(f);   // no answer from the server: show, the API still decides
+  // Paid plans are not on sale yet: a locked part names its plan with a quiet "Coming soon" (no button, no link).
+  const soon = (plan) => el("span", { class: "soon" }, `Part of ${plan}. Coming soon.`);
+  const BETA_NOTE = "TALON is in beta. Features may change and results can be wrong, so review them before you act.";
+  const betaNote = () => el("p", { class: "beta-note muted small" }, el("span", { class: "beta-tag" }, "Beta"), BETA_NOTE);
+  function lockBox(title, text, needs = "Pro") {
+    return el("div", { class: "lock" },
+      el("div", { class: "lock-head" }, el("span", { class: "lock-icon", "aria-hidden": "true" }, "\u{1F512}"), el("strong", {}, title),
+        el("span", { class: "badge plan-" + needs.toLowerCase() }, `${needs} and above`)),
+      el("p", { class: "muted small" }, text),
+      soon(needs));
+  }
+  function lockPage(title, text, needs) {
+    return el("div", { class: "panel empty lock-page" }, Falcon.make({ size: 96, state: "sleep" }),
+      el("h2", {}, title), el("p", {}, text),
+      soon(needs));
+  }
+
+  function trendChart(trend, rows = 0) {
+    const W = 640, H = Math.max(220, 36 * rows - 43), L = 44, B = 28, T = 10;
     const max = Math.max(1, ...trend.map((d) => d.attack_requests));
     const step = niceStep(max);
     const top = Math.ceil(max / step) * step;
@@ -185,9 +258,9 @@
   }
   function hbars(items, cls) {
     const max = Math.max(1, ...items.map(([, v]) => v));
-    return el("div", { class: "hbars" }, items.map(([label, v]) =>
+    return el("div", { class: `hbars${items.length < 4 ? " few" : ""}` }, items.map(([label, v]) =>
       el("div", { class: "hbar" }, el("span", {}, label),
-        el("div", { class: "hbar-track" }, el("div", { class: `hbar-fill ${cls || ""}`, style: `width:${(100 * v) / max}%` })),
+        el("div", { class: "hbar-track" }, el("div", { class: `hbar-fill ${cls || ""}${v ? "" : " zero"}`, style: `width:${(100 * v) / max}%` })),
         el("span", { class: "hbar-v" }, num(v)))));
   }
   function typeBars(types) {
@@ -201,16 +274,12 @@
   function stageBars(stages) {
     return hbars(STAGES.map((s) => [nice(s), stages[s] || 0]), "stage");
   }
-  function levelStack(levels) {
-    const total = LEVELS.reduce((a, l) => a + (levels[l] || 0), 0) || 1;
-    return el("div", {},
-      el("div", { class: "stack", role: "img", "aria-label": LEVELS.map((l) => `${levels[l] || 0} ${l}`).join(", ") },
-        LEVELS.filter((l) => levels[l]).map((l) => {
-          const s = el("span", { class: `lv-${l}-bg`, style: `width:${(100 * levels[l]) / total}%` });
-          hoverTip(s, `${nice(l)}: ${num(levels[l])} visitors`);
-          return s;
-        })),
-      el("div", { class: "legend" }, LEVELS.map((l) => el("span", {}, el("i", { class: `lv-${l}-bg` }), `${nice(l)} ${num(levels[l] || 0)}`))));
+  /** Flagged visitors by risk, one bar per level. Visitors with no risk are left out: they would hide the rest. */
+  function levelRows(levels) {
+    const shown = LEVELS.filter((l) => l !== "none");
+    const box = hbars(shown.map((l) => [nice(l), levels[l] || 0]));
+    box.querySelectorAll(".hbar-fill").forEach((f, i) => f.classList.add(`lv-${shown[i]}-bar`));
+    return box;
   }
   function attackersTable(list) {
     if (!list.length) return el("p", { class: "muted" }, "No flagged visitors yet.");
@@ -228,6 +297,11 @@
         el("td", {}, el("div", {}, it.filename || "log"), el("div", { class: "small muted" }, fmtDate(it.created_at))),
         el("td", { class: "num" }, el("div", {}, `${num(it.attack_requests)} attacks`), el("div", { class: "small muted" }, `${num(it.parsed)} requests`)))))));
   }
+  // A short list keeps its rows at their own height; this link takes the room left beside a taller card.
+  const FEW = 4;
+  function nextStep(href, title, text) {
+    return el("a", { class: "next-step", href }, el("strong", {}, title), el("span", { class: "small muted" }, text));
+  }
   function linkRow(href, ...cells) {
     const tr = el("tr", { class: "link", tabindex: 0 }, ...cells);
     tr.addEventListener("click", () => { location.hash = href; });
@@ -236,6 +310,16 @@
   }
 
   // ---------------------------------------------------------------- new investigation
+  const SCAN_WORDS = ["Circling", "Soaring", "Scouting", "Hovering", "Eyeing the log", "Tracking", "Stalking", "Sharpening talons",
+    "Swooping", "Diving", "Ruffling feathers", "Perching", "Hunting", "Falconing", "Gliding", "Taloning"];
+  const shuffled = (list) => {
+    const a = [...list];
+    for (let k = a.length - 1; k > 0; k--) { const j = Math.floor(Math.random() * (k + 1)); [a[k], a[j]] = [a[j], a[k]]; }
+    return a;
+  };
+  // The models people can pick on New investigation. A new model is one more line here; when there are two,
+  // send the chosen id to /investigate (the server has only one model now, so nothing is sent yet).
+  const MODELS = [{ id: "peregrine", name: "Peregrine", note: "Our current model" }];
   function renderNew() {
     setPage("New investigation");
     let file = null;
@@ -252,7 +336,36 @@
     const go = el("button", { class: "btn btn-primary btn-wide", type: "button", disabled: true }, "Investigate");
     const msg = el("div", { class: "notice", role: "alert", hidden: true });
     const hawk = Falcon.make({ size: 120, state: "scan", label: "Investigating" });
-    const scanBox = el("div", { class: "scanbox", hidden: true }, hawk, el("div", { class: "scan-text" }, "The falcon is reading every request…"));
+    // While it runs: one falcon word that changes every 2.2 s (shuffled, no repeat until all were shown).
+    const scanWord = el("div", { class: "scan-word", "aria-hidden": "true" });
+    const scanSub = el("div", { class: "scan-sub" }, "Reading every request in your log");
+    const scanSay = el("span", { class: "sr-only", role: "status" }, "Investigation running");
+    const savedModel = pref("aai-model", MODELS[0].id);
+    const model = dropdown("new-model", "Model", MODELS.map((m) => [m.id, m.name, m.note]),
+      MODELS.some((m) => m.id === savedModel) ? savedModel : MODELS[0].id, (v) => setPref("aai-model", v));
+    const modelPick = el("div", { class: "model-pick" }, el("span", { class: "set-label" }, "Model"), model);
+    const scanBox = el("div", { class: "scanbox", hidden: true }, hawk, el("div", { class: "scan-text" }, scanWord, scanSub, scanSay));
+    let wordTimer = null, fadeTimer = null;
+    const stopWords = () => { clearInterval(wordTimer); clearTimeout(fadeTimer); wordTimer = fadeTimer = null; scanWord.classList.remove("out"); };
+    const startWords = () => {
+      stopWords();
+      let order = [], last = "";
+      const next = () => {
+        if (!order.length) { order = shuffled(SCAN_WORDS); if (order[0] === last) order.push(order.shift()); }
+        return (last = order.shift());
+      };
+      const calm = document.documentElement.classList.contains("calm") || matchMedia("(prefers-reduced-motion: reduce)").matches;
+      scanSub.hidden = false;
+      scanSay.textContent = "Investigation running";
+      scanWord.textContent = `${next()}…`;
+      wordTimer = setInterval(() => {
+        const word = `${next()}…`;
+        if (calm) { scanWord.textContent = word; return; }
+        scanWord.classList.add("out");
+        fadeTimer = setTimeout(() => { scanWord.textContent = word; scanWord.classList.remove("out"); }, 200);
+      }, 2200);
+    };
+    const endWords = (text) => { stopWords(); scanWord.textContent = text; scanSub.hidden = true; scanSay.textContent = text; };
     const steps = el("ol", { class: "progress", hidden: true },
       ["Uploading the log", "Scoring every request", "Following each visitor", "Naming attacks, stages and fixes"].map((s) => el("li", {}, s)));
     const modes = el("fieldset", { class: "mode", style: "border:0;padding:0;margin:0" }, el("legend", { class: "sr-only" }, "Detection mode"),
@@ -291,10 +404,12 @@
       }
       try { if ("Notification" in window && Notification.permission === "default") Notification.requestPermission(); } catch { /* not supported */ }
       go.disabled = true;
+      model.disabled = true;
       go.replaceChildren(el("span", { class: "spinner" }), "Investigating…");
       steps.hidden = false;
       scanBox.hidden = false;
       Falcon.setState(hawk, "scan");
+      startWords();
       const items = [...steps.children];
       let i = 0;
       const mark = () => items.forEach((li, k) => { li.className = k < i ? "done" : k === i ? "now" : ""; });
@@ -307,36 +422,40 @@
         const bad = (r.sessions_flagged || 0) > 0 || (r.sessions || []).some((x) => (x.timeline || []).some((t) => t.is_attack));
         Falcon.setState(hawk, bad ? "threat" : "safe");
         desktopAlert(bad ? "Attacks found" : "Log looks clean", `${file.name}: ${num(r.sessions_flagged || 0)} suspicious visitors.`);
-        scanBox.lastChild.textContent = bad ? "Attacks found. Opening the case file…" : "Nothing found. Opening the result…";
+        endWords(bad ? "Attacks found. Opening the case file…" : "Nothing found. Opening the result…");
         items.forEach((li) => { li.className = "done"; });
         await new Promise((ok) => setTimeout(ok, 1100));
         if (r.id) location.hash = `#/inv/${r.id}`;
-        else { current = { key: "file", data: r, saved: false }; location.hash = "#/inv/file"; }   // "do not save" setting
+        else if ((r.locked || []).includes("save")) {            // Free: kept in this browser for 24 hours (Keep)
+          await Keep.put(keepUser(), r);
+          current = { key: "last", data: r, saved: false }; location.hash = "#/inv/last";
+        } else { current = { key: "file", data: r, saved: false }; location.hash = "#/inv/file"; }   // "do not save" setting
       } catch (e) {
         msg.className = "notice error"; msg.textContent = e.message; msg.hidden = false;
         steps.hidden = true;
         scanBox.hidden = true;
         go.disabled = false; go.textContent = "Investigate";
-      } finally { clearInterval(timer); }
+      } finally { clearInterval(timer); stopWords(); model.disabled = false; }
     });
 
     const planLine = el("p", { class: "plan-line", hidden: true });
-    call("/api/plan").then((p) => {
-      // The tightest window decides how many logs are left right now (like an AI assistant's usage limit).
-      const ws = (p.usage && p.usage.windows) || [];
-      if (!ws.length) return;                         // an older server without usage windows: no hint
-      const tight = ws.reduce((a, w) => (w.limit - w.used < a.limit - a.used ? w : a), ws[0]);
-      const left = Math.max(0, tight.limit - tight.used);
-      const text = left > 0
-        ? ` ${left} log${left === 1 ? "" : "s"} left (${tight.limit} per ${tight.label}) · files up to ${p.max_upload_mb} MB`
-        : ` limit reached: ${tight.limit} logs per ${tight.label}. Resets in ${tight.frees_in}`;
-      planLine.replaceChildren(el("span", { class: `badge plan-${p.plan}` }, `${p.name} plan`), text);
-      if (left === 0 && p.plan === "free") planLine.append(" · ", el("a", { href: "#/account/plan" }, "Upgrade"));
+    myPlan(true).then((p) => {
+      if (!p) return;
+      const a = (p.usage && p.usage.analyses) || {};
+      const badge = el("span", { class: `badge plan-${p.plan}` }, `${p.name} plan`);
+      if (a.limit == null) {
+        planLine.replaceChildren(badge, ` Unlimited analyses · files up to ${p.max_upload_mb} MB`);
+      } else if (a.left > 0) {
+        planLine.replaceChildren(badge, ` ${a.left} of ${a.limit} free analyses left this month · files up to ${p.max_upload_mb} MB`);
+      } else {
+        planLine.replaceChildren(badge, ` You've used your ${a.limit} free analyses this month. More on the 1st. `, el("span", { class: "soon" }, "Unlimited analyses: part of Pro. Coming soon."));
+        planLine.classList.add("plan-out");
+      }
       planLine.hidden = false;
-    }).catch(() => { /* the plan line is only a hint */ });
+    });
 
     put(el("div", { class: "upload" }, drop,
-      el("section", { class: "panel run" }, el("h2", {}, "Detection mode"), modes, planLine, go, scanBox, steps, msg,
+      el("section", { class: "panel run" }, el("h2", {}, "Detection mode"), modelPick, modes, planLine, go, scanBox, steps, msg,
         el("p", { class: "note" }, "Paths, passwords, tokens and e-mails are masked before results are saved. Results are visible to your account only."))));
   }
 
@@ -344,12 +463,17 @@
   async function renderHistory() {
     setPage("Investigations", [el("a", { class: "btn btn-primary btn-small", href: "#/new" }, "New investigation")]);
     loading();
+    const p = await myPlan();
+    if (!opens(p, "save")) {
+      put(lockPage("Save your investigations", "On Free your last report stays in this browser for 24 hours. Pro keeps every investigation, without limit.", "Pro"));
+      return;
+    }
     const { investigations: list } = await call("/api/investigations");
     if (!list.length) {
       put(emptyState("Nothing here yet", "Every log you investigate is saved here for your account."));
       return;
     }
-    put(el("section", { class: "panel" }, el("div", { class: "table-wrap" }, el("table", { class: "t" },
+    put(el("section", { class: "panel" }, el("div", { class: "table-wrap" }, el("table", { class: "t history" },
       el("thead", {}, el("tr", {}, el("th", {}, "Log"), el("th", { class: "hide-sm" }, "Run"), el("th", { class: "num" }, "Requests"),
         el("th", { class: "num" }, "Attack requests"), el("th", { class: "num hide-sm" }, "Flagged visitors"), el("th", { class: "hide-sm" }, "Mode"), el("th", {}, ""))),
       el("tbody", {}, list.map((it) => {
@@ -407,14 +531,25 @@
       if (key === "file") { location.hash = "#/new"; return; }
       setPage("Investigation");
       loading();
+      if (key === "last") {                                     // after a refresh on Free: the copy in this browser
+        const kept = await Keep.get(keepUser());
+        if (!kept) { location.hash = "#/new"; return; }
+        current = { key: "last", data: kept, saved: false };
+        window.scrollTo(0, 0);
+        return showInvestigation(current, section);
+      }
       current = { key: String(key), data: await call(`/api/investigations/${Number(key)}`), saved: true };
     }
     showInvestigation(current, section);
   }
 
+  let locked = new Set();     // parts of the open investigation the plan does not show (plans.gate)
   function showInvestigation({ key, data, saved }, section) {
-    const exportBtn = el("button", { class: "btn btn-ghost btn-small", type: "button" }, "Save as JSON");
-    exportBtn.addEventListener("click", () => download(data));
+    locked = new Set(data.locked || []);
+    const exportBtn = el("button", { class: "btn btn-ghost btn-small", type: "button", title: locked.has("download") ? "Download as JSON is on Pro and above" : null },
+      locked.has("download") ? "Save as JSON \u{1F512}" : "Save as JSON");
+    if (locked.has("download")) { exportBtn.disabled = true; exportBtn.setAttribute("aria-disabled", "true"); exportBtn.title = "Part of Pro. Coming soon."; }
+    exportBtn.addEventListener("click", () => { if (!locked.has("download")) download(data); });
     setPage(data.filename || "Investigation", [exportBtn, saved ? deleteButton(data.id, () => { current = null; location.hash = "#/history"; }) : null].filter(Boolean));
 
     const sessions = data.sessions || [];
@@ -429,22 +564,27 @@
 
     Falcon.favicon(attacks > 0 ? "threat" : "safe");
     const banners = [
-      caseTabs(key, section, { visitors: flaggedCount, requests: attacks, fixes: fixList.length }),
-      !saved ? el("div", { class: "notice warn banner" }, "Opened from a file. This result is not saved to your account.") : null,
+      caseTabs(key, section, { visitors: flaggedCount, requests: attacks, fixes: locked.has("fixes") ? (data.fixes_count || 0) : fixList.length }),
+      !saved ? (locked.has("save")
+        ? el("div", { class: "notice warn banner" }, "Kept in this browser for 24 hours. Pro saves every report. ", el("span", { class: "soon" }, "Coming soon."))
+        : el("div", { class: "notice warn banner" }, "Opened from a file. This result is not saved to your account.")) : null,
       data.sample ? el("div", { class: "notice warn banner" }, "Sample data for the interface only. Do not quote these numbers.") : null,
     ];
     const sectionHead = (title, sub) => el("div", { class: "section-head" }, el("h2", {}, title), sub ? el("p", { class: "muted" }, sub) : null);
 
-    if (section === "visitors") return put(...banners, visitorsPanel(sessions));
+    if (section === "visitors") return put(...banners, visitorsPanel(sessions), betaNote());
     if (section === "requests") {
       return put(...banners, sectionHead("Attack requests", "Every request in the log, with the visitor it came from. Untick the box to see normal requests too."),
-        el("section", { class: "panel" }, timelineTable({ timeline: [...timeline].sort((x, y) => String(x.timestamp).localeCompare(String(y.timestamp))) }, { showIp: true })));
+        el("section", { class: "panel" }, timelineTable({ timeline: [...timeline].sort((x, y) => String(x.timestamp).localeCompare(String(y.timestamp))) }, { showIp: true })), betaNote());
     }
     if (section === "fixes") {
-      return put(...banners, sectionHead("Fixes and rules", "What to change in the site, and WAF rules for every flagged visitor in this log."),
-        el("div", { class: "grid grid-2" },
-          el("section", { class: "panel" }, fixList.length ? fixes({ fixes: fixList }) : el("p", { class: "muted" }, "No fixes needed: no attack found.")),
-          el("section", { class: "panel" }, ruleLines.length ? rules({ waf_rules: ruleLines }) : el("p", { class: "muted" }, "No WAF rules: no visitor to block."))));
+      return put(...banners, sectionHead("Fixes and rules", "What to change in the site, the addresses to block, and WAF rules for this log."),
+        el("div", { class: "grid grid-2 fixes-grid" },
+          el("section", { class: "panel" }, fixesPart(fixList, data)),
+          el("section", { class: "panel rules-side" }, locked.has("rules")
+            ? lockBox("Block rules", "Ready block rules for every flagged visitor in this log: Nginx, Apache, iptables, ModSecurity or a plain list.", "Pro")
+            : el("div", { class: "rules-card" }, blockListOf(sessions.filter((x) => x.action === "block" && x.risk_score > 0).map((x) => x.ip)),
+               mergedRulesBox(ruleLines)))), betaNote()) || fitRulesCard();
     }
 
     // Summary
@@ -464,24 +604,26 @@
       ...campaignPanels(data.campaigns),
       lookPanel(timeline, key),
       el("div", { class: "grid grid-2e" },
-        panel("Attack types", "attack requests in this log", typeBars(Object.fromEntries(Object.entries(types).sort((a, b) => b[1] - a[1])))),
-        panel("How far attackers got", "visitors that reached each stage", stageBars(stages))),
+        panel("Visitors by risk", `${num(levels.none || 0)} more with no risk`, levelRows(levels)),
+        locked.has("stages")
+          ? panel("How far attackers got", "attack stages", lockBox("Attack stages", "How far each attacker got (recon, intrusion, exploitation, data theft) and their likely next step.", "Pro"))
+          : panel("How far attackers got", "visitors that reached each stage", stageBars(stages))),
       el("div", { class: "grid grid-2" },
-        panel("Visitors by risk", "all visitors in this log", levelStack(levels)),
         panel("Most dangerous visitors", el("a", { href: `#/inv/${key}/visitors` }, "See all visitors"),
           top.length ? el("div", { class: "table-wrap" }, el("table", { class: "t" },
             el("thead", {}, el("tr", {}, el("th", {}, "Visitor"), el("th", {}, "Risk"), el("th", {}, "Action"))),
             el("tbody", {}, top.map((v) => el("tr", {},
               el("td", { class: "ipcell" }, ipShow(v.ip)),
               el("td", {}, el("span", { class: `badge lv-${v.risk_level}` }, `${nice(v.risk_level)} ${v.risk_score}`)),
-              el("td", {}, el("span", { class: `badge act-${v.action || "allow"}` }, nice(v.action || "allow")))))))) : el("p", { class: "muted" }, "No flagged visitors."))));
+              el("td", {}, el("span", { class: `badge act-${v.action || "allow"}` }, nice(v.action || "allow")))))))) : el("p", { class: "muted" }, "No flagged visitors.")),
+        panel("Attack types", "attack requests in this log", typeBars(Object.fromEntries(Object.entries(types).sort((a, b) => b[1] - a[1]))))), betaNote());
   }
 
   // Distributed campaigns (backend/app/campaigns.py): many addresses, same browser name, only probe requests.
   // Shown for the admin; the per-visitor verdicts are not changed by them.
   function campaignPanels(list) {
     return (list || []).map((c) => {
-      const rules = c.addresses.map((ip) => `deny ${ip};`).join("\n");
+      const rules = c.addresses.filter(plainIp).map((ip) => `deny ${ip};`).join("\n");
       const copy = el("button", { class: "btn btn-ghost btn-small", type: "button" }, "Copy block rules");
       copy.addEventListener("click", async () => {
         try { await navigator.clipboard.writeText(rules); copy.textContent = "Copied"; } catch { copy.textContent = "Copy failed"; }
@@ -490,7 +632,7 @@
       const open = el("details", { class: "campaign-ips" }, el("summary", {}, `Show the ${num(c.addresses.length)} addresses`),
         el("pre", { class: "rules" }, c.addresses.map(ipShow).join("\n")));
       return el("section", { class: "panel campaign" },
-        el("div", { class: "panel-head" }, el("h2", {}, "Possible distributed campaign"), copy),
+        el("div", { class: "panel-head" }, el("h2", {}, "Possible distributed campaign"), locked.has("rules") ? null : copy),
         el("p", { class: "campaign-lead" },
           el("strong", {}, `${num(c.addresses.length)} addresses`), " sent only probe requests with the same browser name. ",
           "Each one alone looks like a mistyped link; together they are one tool."),
@@ -580,6 +722,58 @@
   function mergedRules(sessions) {
     return [...new Set(sessions.flatMap((s) => s.waf_rules || []))];
   }
+  // One set of rules for the whole report. The per-visitor lines repeat a lot: the addresses are already in the
+  // block list, and the same pattern comes back for every visitor, so each rule is kept once.
+  function fitRulesCard() {
+    // Sticky only when the whole rules card fits in the window; otherwise it scrolls with the page.
+    const side = document.querySelector(".rules-side");
+    if (side) side.classList.toggle("no-stick", side.getBoundingClientRect().height > innerHeight - 32);
+  }
+  function mergeRules(lines) {
+    const seen = new Set(), modsec = [], crs = new Set(), http = [], server = [];
+    const once = (key) => !seen.has(key) && seen.add(key);
+    for (const line of lines) {
+      if (/^SecRule REMOTE_ADDR "@ipMatch /.test(line) || /^# nginx: deny /.test(line)) continue;
+      const advice = line.match(/^# also enable OWASP CRS rule group (.+)$/);
+      if (advice) { crs.add(advice[1]); continue; }
+      if (line.startsWith("# nginx: ")) {
+        for (const part of line.split("\n")) {
+          const text = part.replace(/^# nginx: /, "");
+          if (once(text)) (text.startsWith("limit_req_zone") ? http : server).push(text);
+        }
+        continue;
+      }
+      if (once(line.replace(/id:\d+/, "id:"))) modsec.push(line);
+    }
+    return {
+      modsec: [...(crs.size ? ["# Turn on these OWASP CRS rule groups first:", ...[...crs].sort().map((g) => `#   ${g}`), ""] : []), ...modsec].join("\n").trimEnd(),
+      nginx: [...(http.length ? ["# inside http { }", ...http, ""] : []), ...(server.length ? ["# inside server { }", ...server] : [])].join("\n").trimEnd(),
+      count: modsec.length + http.length + server.length,
+    };
+  }
+  /** The report's WAF part: the merged rules, ModSecurity or Nginx, in a box of its own height. */
+  function mergedRulesBox(lines) {
+    const m = mergeRules(lines);
+    const kinds = [["modsec", "ModSecurity"], ["nginx", "Nginx"]].filter(([k]) => m[k]);
+    if (!m.count || !kinds.length) return el("div", { class: "waf-part" }, el("div", { class: "rules-head" }, el("h3", {}, "WAF rules")),
+      el("p", { class: "muted" }, "No extra rules: the block list above is enough."));
+    let kind = kinds[0][0];
+    const out = el("pre", { class: "codebox" });
+    const fill = () => { out.textContent = m[kind]; };
+    const seg = el("div", { class: "seg small", role: "radiogroup", "aria-label": "WAF rule format" }, kinds.map(([k, name]) => {
+      const b = el("button", { type: "button", role: "radio", "aria-checked": String(k === kind) }, name);
+      b.addEventListener("click", () => { kind = k; for (const x of seg.children) x.setAttribute("aria-checked", String(x === b)); fill(); });
+      return b;
+    }));
+    const copy = el("button", { class: "btn btn-ghost btn-small", type: "button" }, "Copy");
+    copy.addEventListener("click", async () => {
+      try { await navigator.clipboard.writeText(m[kind]); copy.textContent = "Copied"; } catch { copy.textContent = "Copy failed"; }
+      setTimeout(() => { copy.textContent = "Copy"; }, 1500);
+    });
+    fill();
+    return el("div", { class: "waf-part" }, el("div", { class: "rules-head tool-row" }, el("h3", {}, `WAF rules, ${num(m.count)}`), el("div", { class: "tool-set" }, seg, copy)), out,
+      el("p", { class: "note" }, "Review before use. Addresses are in the block list above."));
+  }
   function haystack(s) {
     return [s.ip, s.risk_level, s.stage, s.action, s.campaign ? "campaign" : "", ...(s.behaviours || []), ...(s.attack_types || [])]
       .concat((s.attack_types || []).map(nice)).map((x) => String(x || "").toLowerCase()).join(" ");
@@ -594,8 +788,9 @@
       el("h3", {}, "Why"),
       s.reasons?.length ? el("ul", { class: "reasons" }, s.reasons.map((r) => el("li", {}, r))) : el("p", { class: "muted" }, "Nothing suspicious."),
       s.login_after_failures ? el("div", { class: "notice error", style: "margin-top:10px" }, "A login succeeded after the failed attempts. Check this account.") : null,
-      el("h3", {}, "Attack stage"), stageBar(s),
-      el("h3", {}, "Steps and likely next step"), steps(s));
+      ...(locked.has("stages")
+        ? [el("h3", {}, "Attack stage and next step"), lockBox("Attack stages", "How far this visitor got and what they are likely to try next.", "Pro")]
+        : [el("h3", {}, "Attack stage"), stageBar(s), el("h3", {}, "Steps and likely next step"), steps(s)]));
     const right = el("div", {},
       el("h3", {}, "Suggested action"),
       el("p", {}, el("span", { class: `badge act-${s.action || "allow"}` }, nice(s.action || "allow")), " ", el("span", { class: "muted small" }, s.action_reason || "")),
@@ -653,7 +848,21 @@
       next.length ? el("p", { style: "margin-top:6px" }, "Likely next: ", next.map(([st, p]) => el("span", { class: "chip" }, `${nice(st)} ${Math.round(p * 100)}%`))) : null,
       el("p", { class: "note" }, "The next-step guess comes from lab attacks and could not be measured on real attackers."));
   }
+  // How to fix starts at Pro: on Free the server sends only how many fixes are ready (plans.gate, fixes_count).
+  const fixWord = (n) => `${num(n)} fix${n === 1 ? "" : "es"} ready`;
+  function fixesPart(fixList, data) {
+    if (locked.has("fixes")) {
+      const n = data.fixes_count || 0;
+      return n ? lockBox(fixWord(n), "Step-by-step fixes for every attack in this log, with their OWASP and CWE references.", "Pro")
+        : el("p", { class: "muted" }, "No fixes needed for this log.");
+    }
+    return fixList.length ? fixes({ fixes: fixList }) : el("p", { class: "muted" }, "No fixes needed: no attack found.");
+  }
   function fixes(s) {
+    if (locked.has("fixes")) {
+      if (!(s.attack_types || []).length) return null;
+      return el("div", {}, el("h3", {}, "How to fix"), lockBox("How to fix", "Step-by-step fixes for what this visitor tried, with their OWASP and CWE references.", "Pro"));
+    }
     const list = (s.fixes || []).filter((f) => f.matches?.length);
     if (!list.length) return null;
     return el("div", {}, el("h3", {}, "How to fix"), list.map((f) => {
@@ -730,9 +939,10 @@
     ci.hidden = !sideList.length; ci.textContent = num(sideList.length);
     ca.hidden = !visitors.length; ca.textContent = num(visitors.length);
     drawNotifications();
+    drawQuick();
     const box = $("#side-recent");
     box.hidden = !sideList.length;
-    const here = (location.hash.split("/")[2] || "");
+    const here = location.hash.startsWith("#/inv/") ? (location.hash.split("/")[2] || "") : "";
     box.replaceChildren(el("div", { class: "side-label side-label-link" }, el("span", { class: "lbl" }, "Recent"),
         el("a", { class: "lbl", href: "#/recent" }, "See all")),
       ...sideList.slice(0, 4).map((it) => {
@@ -741,9 +951,103 @@
           el("span", { class: `rdot ${bad ? "bad" : "ok"}`, "aria-hidden": "true" }),
           el("span", { class: "rname" }, it.filename || "log"),
           el("span", { class: `rnum ${bad ? "bad" : ""}` }, bad ? num(it.attack_requests) : "clean"));
-        if (String(it.id) === here) a.setAttribute("aria-current", "page");
+        // The open report: its Recent link is the one highlighted item (not Investigations as well).
+        if (String(it.id) === here) { a.setAttribute("aria-current", "page"); document.querySelectorAll(".side-nav a[aria-current]").forEach((x) => x.removeAttribute("aria-current")); }
         return a;
-      }));
+      }));    fitRecent();
+  }
+
+  // Short windows: Recent gives up its last links first (whole links, never half of one), then hides; Quick access stays.
+  function fitRecent() {
+    const box = $("#side-recent");
+    if (!box || !sideList || !sideList.length) return;
+    const links = [...box.querySelectorAll("a[href^='#/inv/']")];
+    box.hidden = false;
+    links.forEach((x) => { x.hidden = false; });
+    for (let k = links.length - 1; k >= 0 && box.scrollHeight > box.clientHeight + 1; k--) links[k].hidden = true;
+    if (links.every((x) => x.hidden) || box.scrollHeight > box.clientHeight + 1) box.hidden = true;
+  }
+  let fitTimer = null;
+  addEventListener("resize", () => { clearTimeout(fitTimer); fitTimer = setTimeout(fitRecent, 120); });
+
+  // Quick access (sidebar): shortcuts into the latest saved log, the trusted list and this month's usage.
+  const QUICK_ICONS = {
+    visitors: '<circle cx="7" cy="6" r="2.6"/><path d="M2.5 15c.5-2.6 2.2-4 4.5-4s4 1.4 4.5 4"/><path d="M12 4.2a2.4 2.4 0 0 1 0 4.4M13.5 11.3c1.2.6 1.9 1.9 2.1 3.7"/>',
+    block: '<circle cx="9" cy="9" r="6.5"/><path d="M4.4 13.6 13.6 4.4"/>',
+    trusted: '<path d="M9 2 3.5 4.2v4.3c0 3.4 2.3 5.9 5.5 7.5 3.2-1.6 5.5-4.1 5.5-7.5V4.2z"/><path d="m6.4 9 1.9 1.9 3.4-3.6"/>',
+    plan: '<rect x="2.5" y="3.5" width="13" height="11" rx="2"/><path d="M5.5 11.5v-2M9 11.5V7M12.5 11.5V8.5"/>',
+  };
+  const quickIcon = (k) => {
+    const s = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    for (const [a, v] of [["width", "16"], ["height", "16"], ["viewBox", "0 0 18 18"], ["aria-hidden", "true"], ["fill", "none"], ["stroke", "currentColor"], ["stroke-width", "1.6"], ["stroke-linecap", "round"], ["stroke-linejoin", "round"]]) s.setAttribute(a, v);
+    s.innerHTML = QUICK_ICONS[k];   // fixed markup from this file, never user data
+    return s;
+  };
+  // Quick access: the card a link leads to lights up at its edge once it is in view, and its title takes the focus.
+  const ARRIVE = { "#/attackers/visitors": "#att-visitors", "#/attackers/block": "#att-block", "#/account/settings": ".trusted-panel", "#/account/plan": ".plan-panel" };
+  let arriveTimer = null;
+  function arriveAt(href, e) {
+    const sel = ARRIVE[href];
+    if (!sel) return;
+    if (location.hash === href && e) e.preventDefault();      // the page is open already: light the card again
+    clearInterval(arriveTimer);
+    let tries = 0;
+    arriveTimer = setInterval(() => {
+      const card = location.hash === href && document.querySelector(sel);
+      if (!card && ++tries < 50) return;
+      clearInterval(arriveTimer);
+      if (card) light(card);
+    }, 80);
+  }
+  function light(card) {
+    const h = card.querySelector("h2");
+    if (h) { h.setAttribute("tabindex", "-1"); h.classList.add("arrive-focus"); h.focus({ preventScroll: true }); }
+    card.scrollIntoView({ block: "start" });
+    const calm = document.documentElement.classList.contains("calm") || matchMedia("(prefers-reduced-motion: reduce)").matches;
+    card.classList.remove("arrived", "arrived-still");
+    void card.offsetWidth;                                     // restart the animation on a second click
+    if (calm) { card.classList.add("arrived-still"); setTimeout(() => card.classList.remove("arrived-still"), 1800); }
+    else { card.classList.add("arrived"); card.addEventListener("animationend", () => card.classList.remove("arrived"), { once: true }); }
+  }
+  async function drawQuick() {
+    const box = $("#side-quick");
+    const p = await myPlan(true);
+    const latest = (sideList || [])[0];
+    const open = pref("aai-quick", "open") !== "closed";
+    const fold = el("button", { class: "quick-fold", type: "button", "aria-expanded": String(open), "aria-controls": "quick-links", "aria-label": open ? "Fold quick access" : "Open quick access" },
+      el("span", { class: "dd-arrow", "aria-hidden": "true" }));
+    const link = (href, icon, text, extra = {}, count = null) => el("a", { href, ...extra }, quickIcon(icon), el("span", { class: "rname" }, text),
+      count == null ? "" : el("span", { class: "rnum" }, count));
+    const a = p && p.usage && p.usage.analyses;
+    // "Suspicious visitors" and "Block list" open the Attackers page (every saved log) on the plans that include it;
+    // on the others they are shown locked and open the Attackers page's locked view. Trusted addresses: its own plan rule.
+    const all = !p || opens(p, "attackers");
+    const flaggedAll = attackerList(sideList || []);
+    const locked = (href, icon, text, needs) => el("a", { href, class: "locked", "aria-label": `${text}, included in ${needs}`, title: `Included in ${needs}` },
+      quickIcon(icon), el("span", { class: "rname" }, text), el("span", { class: "lock-icon", "aria-hidden": "true" }, "\u{1F512}"),
+      el("span", { class: `badge plan-${needs.toLowerCase()}`, "aria-hidden": "true" }, needs));
+    const vis = all ? link("#/attackers/visitors", "visitors", "Suspicious visitors", { title: "Every flagged visitor in your saved logs" }, latest ? num(flaggedAll.length) : null)
+      : locked("#/attackers", "visitors", "Suspicious visitors", "Max");
+    const blk = all ? link("#/attackers/block", "block", "Block list", { title: "One block list for all your saved logs" }, latest ? num(flaggedAll.filter((x) => x.action === "block").length) : null)
+      : locked("#/attackers", "block", "Block list", "Max");
+    const trusted = !p || opens(p, "trusted") ? link("#/account/settings", "trusted", "Trusted addresses") : locked("#/account/settings", "trusted", "Trusted addresses", "Pro");
+    const links = el("div", { class: "quick-links", id: "quick-links", hidden: !open },
+      vis, blk, trusted,
+      link("#/account/plan", "plan", "Plan and usage", {}, a && a.limit != null ? `${num(a.used)} / ${num(a.limit)}` : null));
+    for (const x of links.querySelectorAll("a:not(.locked)")) x.addEventListener("click", (e) => arriveAt(x.getAttribute("href"), e));
+    fold.addEventListener("click", () => {
+      const now = links.hidden;
+      links.hidden = !now; setPref("aai-quick", now ? "open" : "closed"); fitRecent();
+      fold.setAttribute("aria-expanded", String(now)); fold.setAttribute("aria-label", now ? "Fold quick access" : "Open quick access");
+    });
+    // The plan under the user name (bottom of the sidebar), from the same answer; empty when it failed.
+    const planLine = p && p.name ? `${p.name} plan` : "";
+    $("#who-plan").textContent = planLine;
+    $("#who-link").setAttribute("aria-label", p && p.name ? `Your plan: ${p.name}` : "Your plan");
+    $("#who-link").title = [me && me.username, planLine].filter(Boolean).join(", ");
+    box.replaceChildren(el("div", { class: "side-label side-label-link" }, el("span", { class: "lbl" }, "Quick access"), fold), links);
+    box.hidden = false;
+    fitRecent();
   }
 
   /** Every flagged visitor over all saved logs: highest risk seen, how many logs, latest log. */
@@ -752,8 +1056,14 @@
     for (const it of items) {
       for (const v of it.flagged_visitors || it.top_sessions || []) {
         if (!v.ip) continue;
-        const a = map.get(v.ip) || { ip: v.ip, risk_score: -1, risk_level: "none", action: "allow", logs: 0, last: it, types: new Set() };
-        a.logs += 1;
+        const a = map.get(v.ip) || { ip: v.ip, risk_score: -1, risk_level: "none", action: "allow", logs: 0, last: it, types: new Set(), seen: [] };
+        // The attacker's history (Attackers page): every saved log it was flagged in (once per log, even when it
+        // came back in several visits), with the time range of that log and its highest risk there.
+        const prev = a.seen.find((x) => x.id === it.id);
+        if (!prev) {
+          a.logs += 1;
+          a.seen.push({ id: it.id, filename: it.filename, from: it.log_start || it.created_at, to: it.log_end || it.created_at, risk_level: v.risk_level, risk_score: v.risk_score || 0 });
+        } else if ((v.risk_score || 0) > prev.risk_score) Object.assign(prev, { risk_level: v.risk_level, risk_score: v.risk_score || 0 });
         (v.attack_types || []).forEach((t) => a.types.add(t));
         if ((v.risk_score || 0) > a.risk_score) Object.assign(a, { risk_score: v.risk_score || 0, risk_level: v.risk_level, action: v.action || "allow" });
         map.set(v.ip, a);
@@ -885,21 +1195,61 @@
   }
 
   // ---------------------------------------------------------------- attackers and block list
+  // The address comes from the log, so an attacker can choose its text. Only a plain IP goes into a line that
+  // people paste into a terminal or a server's settings.
+  const plainIp = (ip) => /^\d{1,3}(\.\d{1,3}){3}$/.test(ip) || (/^[0-9a-f:]{2,39}$/i.test(ip) && ip.includes(":"));
+  // Each format turns the whole list of addresses into text (ModSecurity: one rule for all of them).
+  const eachLine = (f) => (ips) => ips.map(f).join("\n");
   const BLOCK_FORMATS = {
-    nginx: ["Nginx", (ip) => `deny ${ip};`],
-    apache: ["Apache", (ip) => `Require not ip ${ip}`],
-    iptables: ["iptables", (ip) => `iptables -A INPUT -s ${ip} -j DROP`],
-    plain: ["Plain list", (ip) => ip],
+    nginx: ["Nginx", eachLine((ip) => `deny ${ip};`)],
+    apache: ["Apache", eachLine((ip) => `Require not ip ${ip}`)],
+    iptables: ["iptables", eachLine((ip) => `${ip.includes(":") ? "ip6tables" : "iptables"} -A INPUT -s ${ip} -j DROP`)],
+    modsec: ["ModSecurity", (ips) => ips.length ? `SecRule REMOTE_ADDR "@ipMatch ${ips.join(",")}" "id:1000000,phase:1,deny,status:403,log,msg:'TALON block list'"` : ""],
+    plain: ["Plain list", eachLine((ip) => ip)],
   };
-  async function renderAttackers() {
-    setPage("Attackers");
-    loading();
-    const list = attackerList(sideList || (await call("/api/investigations")).investigations);
-    if (!list.length) { put(emptyState("No attackers yet", "Visitors the falcon flags in your logs are gathered here, with a block list you can copy.")); return; }
-    const blocks = list.filter((a) => a.action === "block");
+  /** The addresses to block in one log, in the format the server uses (the same formats as the Attackers page). */
+  function blockListOf(all) {
+    const ips = all.filter(plainIp);
+    if (!ips.length) return null;
     let fmt = BLOCK_FORMATS[pref("aai-blockfmt", "nginx")] ? pref("aai-blockfmt", "nginx") : "nginx";
     const out = el("pre", { class: "codebox" });
-    const fill = () => { out.textContent = blocks.map((a) => BLOCK_FORMATS[fmt][1](a.ip)).join("\n") || "No visitor needs a block."; };
+    const fill = () => { out.textContent = BLOCK_FORMATS[fmt][1](ips); };
+    const fmts = el("div", { class: "seg small", role: "radiogroup", "aria-label": "Block list format" }, Object.entries(BLOCK_FORMATS).map(([k, [name]]) => {
+      const b = el("button", { type: "button", role: "radio", "aria-checked": String(k === fmt) }, name);
+      b.addEventListener("click", () => { fmt = k; setPref("aai-blockfmt", k); for (const x of fmts.children) x.setAttribute("aria-checked", String(x === b)); fill(); });
+      return b;
+    }));
+    const copy = el("button", { class: "btn btn-ghost btn-small", type: "button" }, "Copy");
+    copy.addEventListener("click", async () => {
+      try { await navigator.clipboard.writeText(out.textContent); copy.textContent = "Copied"; } catch { copy.textContent = "Copy failed"; }
+      setTimeout(() => { copy.textContent = "Copy"; }, 1500);
+    });
+    fill();
+    return el("div", { class: "blocklist" }, el("div", { class: "rules-head tool-row" }, el("h3", {}, `Block list, ${num(ips.length)} address${ips.length === 1 ? "" : "es"}`), el("div", { class: "tool-set" }, copy)), fmts, out);   // five formats do not fit beside the button in this column: the switch goes under the title
+  }
+  const toSec = (t) => (typeof t === "number" ? t : Date.parse(t) / 1000) || 0;
+  /** One attacker's history: every saved log it was flagged in (open to jump there). */
+  function attackerHistory(a) {
+    const d = el("details", { class: "seen-in" }, el("summary", {}, String(a.logs)),
+      el("ul", {}, a.seen.map((x) => el("li", {}, el("a", { href: `#/inv/${x.id}/visitors` }, x.filename || "log"),
+        el("span", { class: "muted small" }, ` ${fmtDate(toSec(x.from))} · ${nice(x.risk_level || "none")} ${x.risk_score}`)))));
+    d.addEventListener("click", (e) => e.stopPropagation());
+    return d;
+  }
+  async function renderAttackers(part) {
+    setPage("Attackers");
+    loading();
+    const p = await myPlan();
+    if (!opens(p, "attackers")) {
+      put(lockPage("Attackers across all your logs", "Follow the same attacker through every log you saved, see who came back, and copy one block list for Nginx, Apache, iptables or a plain list.", "Max"));
+      return;
+    }
+    const list = attackerList(sideList || (await call("/api/investigations")).investigations);
+    if (!list.length) { put(emptyState("No attackers yet", "Visitors the falcon flags in your logs are gathered here, with a block list you can copy.")); return; }
+    const blocks = list.filter((a) => a.action === "block" && plainIp(a.ip));
+    let fmt = BLOCK_FORMATS[pref("aai-blockfmt", "nginx")] ? pref("aai-blockfmt", "nginx") : "nginx";
+    const out = el("pre", { class: "codebox" });
+    const fill = () => { out.textContent = BLOCK_FORMATS[fmt][1](blocks.map((a) => a.ip)) || "No visitor needs a block."; };
     const fmts = el("div", { class: "seg small", role: "radiogroup", "aria-label": "Block list format" }, Object.entries(BLOCK_FORMATS).map(([k, [name]]) => {
       const b = el("button", { type: "button", role: "radio", "aria-checked": String(k === fmt) }, name);
       b.addEventListener("click", () => { fmt = k; setPref("aai-blockfmt", k); for (const x of fmts.children) x.setAttribute("aria-checked", String(x === b)); fill(); });
@@ -912,24 +1262,45 @@
       setTimeout(() => { copy.textContent = "Copy block list"; }, 1800);
     });
     fill();
+    // The table shows the first 25 visitors; "Show all N" opens the rest (the numbers and the block list count everyone).
+    const SHOW = 25;
+    const rows = list.map((a) => linkRow(`#/inv/${a.last.id}/visitors`,
+      el("td", { class: "ipcell" }, ipShow(a.ip)),
+      el("td", {}, el("span", { class: `badge lv-${a.risk_level}` }, `${nice(a.risk_level)} ${a.risk_score}`)),
+      el("td", {}, el("span", { class: `badge act-${a.action}` }, nice(a.action))),
+      el("td", { class: "hide-sm small muted att-types" }, [...a.types].map(nice).join(", ") || "behaviour"),
+      el("td", { class: "hide-sm small nowrap" }, fmtDate(Math.min(...a.seen.map((x) => toSec(x.from)))), el("div", { class: "muted" }, fmtDate(Math.max(...a.seen.map((x) => toSec(x.to)))))),
+      el("td", { class: "num" }, attackerHistory(a))));
+    const visitors = panel("All flagged visitors", "highest risk seen in any log",
+      el("div", { class: "table-wrap" }, el("table", { class: "t attackers-table" },
+        el("thead", {}, el("tr", {}, el("th", {}, "Visitor"), el("th", {}, "Risk"), el("th", {}, "Action"), el("th", { class: "hide-sm att-types" }, "Attack types"), el("th", { class: "hide-sm" }, "First and last seen"), el("th", { class: "num" }, "Logs"))),
+        el("tbody", {}, rows))));
+    visitors.id = "att-visitors";
+    if (rows.length > SHOW) {
+      let all = false;
+      const more = el("button", { class: "btn btn-ghost", type: "button" });
+      const draw = () => { rows.forEach((r, i) => { r.hidden = !all && i >= SHOW; }); more.textContent = all ? "Show fewer" : `Show all ${num(rows.length)}`; };
+      more.addEventListener("click", () => { all = !all; draw(); if (!all) visitors.scrollIntoView({ block: "start" }); });
+      draw();
+      visitors.append(el("div", { class: "show-more" }, more));
+    }
     put(el("section", { class: "kpis four" },
         kpi("Flagged visitors", num(list.length), `over ${num((sideList || []).length)} logs`),
         kpi("To block", num(blocks.length), "action: block", "threat"),
         kpi("To rate-limit", num(list.filter((a) => a.action === "rate_limit").length), "action: rate limit"),
         kpi("Seen in 2+ logs", num(list.filter((a) => a.logs > 1).length), "came back")),
-      el("div", { class: "grid grid-2" },
-        panel("All flagged visitors", "highest risk seen in any log",
-          el("div", { class: "table-wrap" }, el("table", { class: "t" },
-            el("thead", {}, el("tr", {}, el("th", {}, "Visitor"), el("th", {}, "Risk"), el("th", {}, "Action"), el("th", { class: "hide-sm" }, "Attack types"), el("th", { class: "num" }, "Logs"))),
-            el("tbody", {}, list.map((a) => linkRow(`#/inv/${a.last.id}/visitors`,
-              el("td", { class: "ipcell" }, ipShow(a.ip)),
-              el("td", {}, el("span", { class: `badge lv-${a.risk_level}` }, `${nice(a.risk_level)} ${a.risk_score}`)),
-              el("td", {}, el("span", { class: `badge act-${a.action}` }, nice(a.action))),
-              el("td", { class: "hide-sm small muted" }, [...a.types].map(nice).join(", ") || "behaviour"),
-              el("td", { class: "num" }, a.logs))))))),
-        el("section", { class: "panel" }, el("div", { class: "panel-head" }, el("h2", {}, "Block list"), copy),
-          el("p", { class: "muted small" }, `${num(blocks.length)} visitors the models say to block. Paste the lines into your server's config.`),
-          fmts, out)));
+      el("section", { class: "panel block-card", id: "att-block" },
+        el("div", { class: "block-head tool-row" }, el("h2", { tabindex: "-1" }, "Block list"), el("div", { class: "tool-set" }, fmts, copy)),
+        el("p", { class: "muted small" }, `${num(blocks.length)} visitors the models say to block. Paste the lines into your server's config.`),
+        out),
+      visitors);
+    // #/attackers/visitors and #/attackers/block (Quick access): open the page at that card, with focus on its title.
+    const target = part === "block" ? $("#att-block") : part === "visitors" ? visitors : null;
+    if (target) {
+      const h = target.querySelector("h2");
+      h.setAttribute("tabindex", "-1");
+      requestAnimationFrame(() => { target.scrollIntoView({ block: "start" }); h.focus({ preventScroll: true }); });
+    }
   }
 
   // ---------------------------------------------------------------- search (sidebar box)
@@ -937,11 +1308,11 @@
     const q = $("#side-q").value.trim().toLowerCase();
     setPage(q ? `Search: ${q}` : "Search");
     const items = sideList || (await call("/api/investigations")).investigations;
-    if (!q) { put(emptyState("Search your logs", "Type a log name or a visitor address in the box on the left.")); return; }
+    if (!q) { put(emptyState("Search your logs", "Type a log name or a visitor address in the search box at the top.")); return; }
     const logs = items.filter((it) => (it.filename || "").toLowerCase().includes(q));
     const ips = attackerList(items).filter((a) => a.ip.toLowerCase().includes(q));
     if (!logs.length && !ips.length) { put(emptyState("Nothing found", `No log name or flagged visitor matches "${q}".`)); return; }
-    put(el("div", { class: "grid grid-2" },
+    put(el("div", { class: "grid grid-2 search-grid" },
       panel("Logs", `${num(logs.length)} found`, logs.length ? recentList(logs) : el("p", { class: "muted" }, "No log name matches.")),
       panel("Flagged visitors", `${num(ips.length)} found`, ips.length ? el("div", { class: "table-wrap" }, el("table", { class: "t" },
         el("tbody", {}, ips.map((a) => linkRow(`#/inv/${a.last.id}/visitors`,
@@ -969,7 +1340,7 @@
     const nw2 = el("input", { class: "input", type: "password", id: "a-new2", autocomplete: "new-password", required: true });
     const code = el("input", { class: "input code", id: "a-code", inputmode: "numeric", autocomplete: "one-time-code", maxlength: 7, required: true });
     const msg = el("div", { class: "notice", role: "alert", hidden: true });
-    const btn = el("button", { class: "btn btn-primary", type: "submit" }, "Change password");
+    const btn = el("button", { class: "btn btn-primary", type: "submit" }, info.has_password ? "Change password" : "Set password");
     const send = el("button", { class: "btn btn-ghost btn-small", type: "button" }, "Send code to my e-mail");
     send.addEventListener("click", async () => {
       send.disabled = true;
@@ -980,8 +1351,9 @@
       } catch (err) { msg.className = "notice error"; msg.textContent = err.message; msg.hidden = false; }
       setTimeout(() => { send.disabled = false; }, 30000);
     });
-    const form = el("form", { class: "form", novalidate: true },
-      el("div", { class: "field" }, el("label", { for: "a-cur" }, "Current password"), cur),
+    const form = el("form", { class: "form", novalidate: true }, userHint(),
+      info.has_password ? el("div", { class: "field" }, el("label", { for: "a-cur" }, "Current password"), cur)
+        : el("p", { class: "note" }, "You log in with Google or GitHub, so this account has no password yet. Set one to change your e-mail or user name, or to delete the account."),
       el("div", { class: "field" },
         el("div", { class: "field-row" },
           el("div", { class: "field" }, el("label", { for: "a-new" }, "New password"), nw),
@@ -989,7 +1361,7 @@
         passwordMeter(nw, () => [info.username, info.email || ""])),
       el("div", { class: "field" }, el("div", { class: "code-row" }, el("label", { for: "a-code" }, "Code from your e-mail"), send), code),
       btn, msg,
-      el("p", { class: "note" }, "Changing it logs out every session of this account, and we e-mail you a notice."));
+      el("p", { class: "note" }, "Saving it logs out every session of this account, and we e-mail you a notice."));
     otp(code);
     form.addEventListener("submit", async (e) => {
       e.preventDefault();
@@ -999,30 +1371,63 @@
       try {
         await api("/api/account/password", { method: "POST", json: { current_password: cur.value, new_password: nw.value, code: code.value } });
         cur.value = nw.value = nw2.value = "";
-        msg.className = "notice ok"; msg.textContent = "Password changed. Log in again with the new password."; msg.hidden = false;
-        setTimeout(() => location.replace("/login"), 1800);
+        msg.className = "notice ok"; msg.textContent = "Password saved. Log in again."; msg.hidden = false;
+        setTimeout(() => outTo("/login"), 1800);
       } catch (err) { msg.className = "notice error"; msg.textContent = err.message; msg.hidden = false; btn.disabled = false; }
       finally { code.otpReset(); }
     });
     // One tab at a time: Plan, Profile (account facts + trusted addresses), Password, Feedback, Delete account.
-    const profile = el("section", { class: "panel" }, el("div", { class: "panel-head" }, el("h2", {}, "Your account")),
+    const profile = el("section", { class: "panel account-facts" }, el("div", { class: "panel-head" }, el("h2", {}, "Your account")),
       el("dl", { class: "facts" },
         el("dt", {}, "User name"), el("dd", {}, info.username),
         el("dt", {}, "E-mail"), el("dd", {}, info.email || "None yet"),
         el("dt", {}, "Member since"), el("dd", {}, fmtDate(info.created_at)),
         el("dt", {}, "Last login"), el("dd", {}, fmtDate(info.last_login)),
-        el("dt", {}, "Two-step login"), el("dd", {}, "On, codes by e-mail")),
-      el("p", { class: "note", style: "margin-top:18px" }, "Every login needs your password and a code sent to this e-mail."));
+        el("dt", {}, "Two-step login"), el("dd", {}, "Always on, codes by e-mail")),
+      el("p", { class: "note" }, info.connected.length ? `You can log in with ${info.connected.map((p) => PROVIDER_NAMES[p]).join(" or ")}${info.has_password ? " or your password" : ""}, then a code sent to this e-mail.` : "Every login needs your password and a code sent to this e-mail."));
     const body = {
       plan: () => planPanel(),
-      profile: () => el("div", { class: "account tabbed" }, el("div", { class: "account-col" }, profile, activityPanel(), sessionsPanel()),
-        el("div", { class: "account-col" }, usernamePanel(info), emailPanel(info))),
-      settings: () => { const [left, right] = settingsPanel(); return el("div", { class: "account tabbed" }, el("div", { class: "account-col" }, left), el("div", { class: "account-col" }, right, trustedPanel())); },
-      security: () => el("div", { class: "account-narrow" }, el("section", { class: "panel password-panel" }, el("div", { class: "panel-head" }, el("h2", {}, "Change password")), form)),
+      profile: () => el("div", { class: "account tabbed account-profile" }, activityPanel(),
+        el("div", { class: "account-col" }, profile, sessionsPanel()),
+        el("div", { class: "account-col" }, usernamePanel(info), emailPanel(info)),
+        info.connected.length ? connectedPanel(info) : null),
+      settings: () => { const [left, right] = settingsPanel(); return el("div", { class: "account tabbed account-settings" }, el("div", { class: "account-col" }, left), el("div", { class: "account-col" }, right, trustedPanel())); },
+      security: () => el("div", { class: "account-narrow" }, el("section", { class: "panel password-panel" }, el("div", { class: "panel-head" }, el("h2", {}, info.has_password ? "Change password" : "Set a password")), form)),
       feedback: () => el("div", { class: "account-narrow" }, feedbackPanel()),
       delete: () => el("div", { class: "account-narrow" }, deletePanel()),
     }[tab]();
     put(accountTabs(tab), body);
+  }
+
+  // Google and GitHub: which ones open this account, and a way to stop that (needs the password).
+  const PROVIDER_NAMES = { google: "Google", github: "GitHub" };
+  // Every form that asks for the password also holds the account name, hidden, for the browser's password manager.
+  // Without it the browser takes the nearest text box as the user name and fills the search box with the e-mail.
+  const userHint = () => el("input", { type: "text", name: "username", autocomplete: "username", value: (me && me.username) || "",
+    readonly: true, hidden: true, tabindex: "-1", "aria-hidden": "true" });
+  function connectedForm(row) {
+    const f = el("form", { class: "connected-form", novalidate: true }, userHint(), row);
+    f.addEventListener("submit", (e) => e.preventDefault());   // the Disconnect buttons do the work
+    return f;
+  }
+  function connectedPanel(info) {
+    const pw = el("input", { class: "input", id: "c-pass", type: "password", autocomplete: "current-password", maxlength: 256 });
+    const m = noticeLine();
+    const rows = info.connected.map((p) => {
+      const b = el("button", { class: "btn btn-ghost btn-small", type: "button" }, `Disconnect ${PROVIDER_NAMES[p]}`);
+      b.addEventListener("click", async () => {
+        m.clear();
+        if (!pw.value) { m.say("error", "Type your password first."); return; }
+        b.disabled = true;
+        try { await call("/api/account/disconnect", { method: "POST", json: { provider: p, password: pw.value } }); renderAccount("profile"); }
+        catch (err) { m.say("error", err.message); b.disabled = false; }
+      });
+      return b;
+    });
+    return el("section", { class: "panel account-wide" }, el("div", { class: "panel-head" }, el("h2", {}, "Connected sign-in")),
+      info.has_password
+        ? [connectedForm(el("div", { class: "connected-row" }, el("div", { class: "field" }, el("label", { for: "c-pass" }, "Your password"), pw), rows)), m]
+        : el("p", { class: "note" }, `${info.connected.map((p) => PROVIDER_NAMES[p]).join(" and ")}. Set a password first if you want to disconnect it.`));
   }
 
   // Small helpers for the account forms: a notice line that shows ok/error text.
@@ -1039,7 +1444,7 @@
     const pw = el("input", { class: "input", id: "u-pass", type: "password", autocomplete: "current-password", maxlength: 256 });
     const msg = noticeLine();
     const btn = el("button", { class: "btn btn-primary", type: "submit" }, "Save user name");
-    const form = el("form", { class: "form-stack", novalidate: true },
+    const form = el("form", { class: "form-stack", novalidate: true }, userHint(),
       el("div", { class: "field-row" },
         el("div", { class: "field" }, el("label", { for: "u-name" }, "User name"), name),
         el("div", { class: "field" }, el("label", { for: "u-pass" }, "Your password"), pw)),
@@ -1069,7 +1474,7 @@
     const confirmBtn = el("button", { class: "btn btn-primary", type: "button" }, "Confirm new e-mail");
     const step2 = el("div", { class: "form-stack", hidden: true },
       el("div", { class: "field" }, el("label", { for: "e-code" }, "Code from the new e-mail"), code), confirmBtn);
-    const form = el("form", { class: "form-stack", novalidate: true },
+    const form = el("form", { class: "form-stack", novalidate: true }, userHint(),
       el("p", { class: "note" }, `Now: ${info.email || "none"}. Codes go to the new address after you confirm it.`),
       el("div", { class: "field-row" },
         el("div", { class: "field" }, el("label", { for: "e-new" }, "New e-mail"), mail),
@@ -1100,16 +1505,18 @@
 
   // What this account has done so far (from the saved investigations).
   function activityPanel() {
-    const body = el("dl", { class: "facts" }, el("dt", {}, "Loading…"), el("dd", {}, ""));
+    // A strip of three numbers across the tab (no card of its own); dashes until /api/stats answers, and on an error.
+    const box = el("section", { class: "kpis three account-wide", "aria-label": "Your activity" });
+    const show = (saved, flagged, blocked) => box.replaceChildren(
+      kpi("Saved investigations", saved, "in your account"),
+      kpi("Flagged visitors", flagged, "in all saved logs"),
+      kpi("Visitors to block", blocked, "suggested by TALON"));
+    show("–", "–", "–");
     call("/api/stats").then((st) => {
       const flagged = Object.entries(st.levels || {}).filter(([l]) => l !== "none").reduce((n, [, v]) => n + v, 0);
-      const blocked = (st.actions && st.actions.block) || 0;
-      body.replaceChildren(
-        el("dt", {}, "Saved investigations"), el("dd", {}, num(st.investigations || 0)),
-        el("dt", {}, "Flagged visitors"), el("dd", {}, num(flagged)),
-        el("dt", {}, "Visitors to block"), el("dd", {}, num(blocked)));
-    }).catch(() => body.replaceChildren(el("dd", { class: "muted" }, "Could not load.")));
-    return el("section", { class: "panel" }, el("div", { class: "panel-head" }, el("h2", {}, "Your activity")), body);
+      show(num(st.investigations || 0), num(flagged), num((st.actions && st.actions.block) || 0));
+    }).catch(() => {});
+    return box;
   }
 
   // Sign out on every device, e.g. after using a shared computer.
@@ -1118,12 +1525,11 @@
     const msg = noticeLine();
     btn.addEventListener("click", async () => {
       btn.disabled = true;
-      try { await call("/api/account/logout-all", { method: "POST" }); location.replace("/login"); }
+      try { await call("/api/account/logout-all", { method: "POST" }); outTo("/login"); }
       catch (err) { msg.say("error", err.message); btn.disabled = false; }
     });
     return el("section", { class: "panel" }, el("div", { class: "panel-head" }, el("h2", {}, "Devices")),
-      el("div", { class: "form-stack" },
-        el("p", { class: "note" }, "Logged in on a shared or lost computer? This ends every login of this account, this one too."), btn, msg));
+      el("div", { class: "devices-row" }, el("p", { class: "note" }, "Used a shared or lost computer? This ends every login, this one too."), btn), msg);
   }
 
   // Settings kept in this browser: the default detection mode and desktop notifications.
@@ -1136,8 +1542,8 @@
     const list = el("ul", { class: "dd-list", role: "listbox", hidden: true });
     const wrap = el("div", { class: "dd" }, btn, list);
     let current = value, active = 0;
-    const items = options.map(([v, t], i) => {
-      const li = el("li", { role: "option", "data-value": v }, t);
+    const items = options.map(([v, t, note], i) => {
+      const li = el("li", { role: "option", "data-value": v }, t, note ? el("small", { class: "dd-note" }, note) : "");
       li.addEventListener("mousedown", (e) => e.preventDefault());
       li.addEventListener("click", () => pick(i));
       li.addEventListener("mousemove", () => mark(i));
@@ -1206,6 +1612,12 @@
     };
     const saveToggle = toggle("Save every new investigation to my account",
       saveByDefault(), (on) => { try { localStorage.setItem("aai-save", on ? "1" : "0"); } catch { /* private mode */ } });
+    const saveNote = el("p", { class: "note" }, "Untick it to look at a log without keeping the result.");
+    myPlan().then((p) => {
+      if (opens(p, "save")) return;
+      saveToggle.hidden = true;
+      saveNote.textContent = "On Free your last report stays in this browser for 24 hours. Saving every report is part of Pro. Coming soon.";
+    });
     const slimToggle = toggle("Compact sidebar (icons only)", $("#shell").classList.contains("slim"),
       (on) => { if ($("#shell").classList.contains("slim") !== on) $("#collapse").click(); });
     const dataBtn = el("a", { class: "btn btn-ghost btn-small", href: "/api/account/export", download: "talon-my-data.json" }, "Download my data");
@@ -1238,6 +1650,8 @@
       pref("aai-mask", "0") === "1", (on) => setPref("aai-mask", on ? "1" : "0"));
     const calmToggle = toggle("Reduce motion (no falcon animation, fades or moving effects)",
       pref("aai-calm", "0") === "1", (on) => { setPref("aai-calm", on ? "1" : "0"); document.documentElement.classList.toggle("calm", on); });
+    const tourBtn = el("button", { class: "btn btn-ghost btn-small", type: "button" }, "Take the tour again");
+    tourBtn.addEventListener("click", startTour);
     const tz = choices("aai-tz", "local", [["local", `This device (${Intl.DateTimeFormat().resolvedOptions().timeZone || "local time"})`], ["utc", "UTC"]]);
     const invTab = choices("aai-invtab", "summary", [["summary", "Summary"], ["visitors", "Visitors"]]);
     const blockFmt = choices("aai-blockfmt", "nginx", Object.entries(BLOCK_FORMATS).map(([k, [n]]) => [k, n]));
@@ -1248,19 +1662,21 @@
         el("p", { class: "note" }, "Used on the New investigation page. You can still change it there for one log."),
         ...radios,
         el("h3", { class: "set-h" }, "Investigations"), saveToggle,
-        el("p", { class: "note" }, "Untick it to look at a log without keeping the result."),
+        saveNote,
         el("div", { class: "set-line" }, el("span", {}, "Delete saved investigations"), keep, keepMsg),
         el("p", { class: "note" }, "Older ones are deleted for good, with your answers on them. This setting is kept on your account, so it works on every device."),
-        el("span", { class: "set-label" }, "Open an investigation on"), invTab,
         el("h3", { class: "set-h" }, "Desktop notifications"), notifText, notifBtn,
         el("h3", { class: "set-h" }, "Your data"),
         el("p", { class: "note" }, "One JSON file with your account, every saved investigation, your trusted addresses and your feedback."),
-        dataBtn));
+        dataBtn,
+        el("h3", { class: "set-h" }, "Tour"),
+        el("div", { class: "set-line" }, el("span", {}, "New here, or showing it to a colleague?"), tourBtn)));
     const right = el("section", { class: "panel" },
       el("div", { class: "form-stack" },
         el("h3", { class: "set-h" }, "Display"), maskToggle,
         el("p", { class: "note" }, "Handy when you share your screen. Copied block lists still have the full addresses."),
         el("span", { class: "set-label" }, "Show times in"), tz,
+        el("span", { class: "set-label" }, "Open an investigation on"), invTab,
         calmToggle, slimToggle,
         el("h3", { class: "set-h" }, "Attackers"),
         el("span", { class: "set-label" }, "Block list format"), blockFmt,
@@ -1273,7 +1689,7 @@
     const pw = el("input", { class: "input", id: "d-pass", type: "password", autocomplete: "current-password", maxlength: 256 });
     const msg = el("div", { class: "notice", hidden: true, role: "alert" });
     const btn = el("button", { class: "btn btn-danger", type: "submit" }, "Delete my account");
-    const form = el("form", { class: "form-stack", novalidate: true },
+    const form = el("form", { class: "form-stack", novalidate: true }, userHint(),
       el("p", { class: "note" }, "This deletes your account and every saved investigation. It cannot be undone. Your uploaded logs are not stored, so there is nothing else to remove."),
       el("div", { class: "field" }, el("label", { for: "d-pass" }, "Your password"), pw), btn, msg);
     let armed = false;
@@ -1285,44 +1701,47 @@
       btn.disabled = true;
       try {
         await api("/api/account", { method: "DELETE", json: { password: pw.value } });
-        location.replace("/");
+        outTo("/");
       } catch (err) { msg.className = "notice error"; msg.textContent = err.message; msg.hidden = false; btn.disabled = false; armed = false; btn.textContent = "Delete my account"; }
     });
     return el("section", { class: "panel danger-panel" }, el("div", { class: "panel-head" }, el("h2", {}, "Delete account")), form);
   }
 
-  // The account's plan (Free / Pro / Partner, backend/app/plans.py) and how much of it is used this month.
+  // The account's plan (Free / Pro / Max / Ultra, backend/app/plans.py): what it opens and, on Free, what is left.
   function planPanel() {
     const body = el("div", { class: "plan-body" }, el("p", { class: "muted small" }, "Loading…"));
-    const bar = (used, limit, note) => {
+    const bar = (used, limit) => {
       const pct = Math.min(100, Math.round((used / limit) * 100));
       const fill = el("div", { class: `usage-fill${pct >= 100 ? " full" : ""}` });
       fill.style.width = `${Math.max(pct, 2)}%`;      // set through the DOM: the CSP blocks inline style attributes
-      return el("div", { class: "usage" },
-        el("div", { class: "usage-top" }, el("span", {}, `${num(used)} of ${num(limit)}`), note ? el("span", { class: "muted small" }, note) : ""),
-        el("div", { class: "usage-track" }, fill));
+      return el("div", { class: "usage" }, el("div", { class: "usage-track" }, fill));
     };
-    const resets = (w) => (w.used && w.frees_in ? `resets in ${w.frees_in}` : "");
-    call("/api/plan").then((p) => {
-      const ws = (p.usage && p.usage.windows) || [];
-      if (ws.length < 2) throw new Error("The server is running an older version. Restart it to see your plan.");
-      const [session, week] = ws;
+    myPlan(true).then((p) => {
+      if (!p || !p.usage || !p.usage.analyses) throw new Error("The server is running an older version. Restart it to see your plan.");
+      const a = p.usage.analyses;
+      const free = p.plan === "free";
+      const resets = a.resets_at ? new Date(a.resets_at * 1000).toLocaleDateString("en-GB", { day: "numeric", month: "long" }) : "";
+      const fact = (label, ...value) => el("div", {}, el("dt", {}, label), ...value);
       body.replaceChildren(
-        el("div", { class: "plan-head" }, el("span", { class: `badge plan-${p.plan}` }, `${p.name} plan`), el("span", { class: "muted small" }, `${p.for} · ${p.price}`)),
-        el("dl", { class: "facts" },
-          el("dt", {}, "Logs this 5-hour window"), el("dd", {}, bar(session.used, session.limit, resets(session))),
-          el("dt", {}, "Logs this week"), el("dd", {}, bar(week.used, week.limit, resets(week))),
-          el("dt", {}, "Saved investigations"), el("dd", {}, bar(p.usage.saved, p.max_saved)),
-          el("dt", {}, "Largest log"), el("dd", {}, `${p.max_upload_mb} MB`)),
-        el("div", { class: "plan-includes" },
-          el("div", {},
-            el("p", { class: "plan-includes-title" }, "What you get"),
-            el("ul", { class: "plan-features" }, p.features.map((f) => el("li", {}, f)))),
-          el("a", { class: "plan-all", href: "/#pricing" }, "See all plans \u2192")),
-        p.plan === "free" ? el("p", { class: "note" }, "Need more? Pro has 6x the logs, up to 50 MB each.") : "");
+        el("div", { class: "plan-top" },
+          el("div", {}, el("p", { class: "plan-name" }, p.name), el("p", { class: "plan-for" }, p.for)),
+          free ? "" : el("span", { class: "muted small" }, "Free during the beta")),
+        el("dl", { class: "plan-facts" },
+          a.limit == null
+            ? fact("Analyses this month", el("dd", {}, "Unlimited"))
+            : fact("Analyses this month", el("dd", {}, `${num(a.used)} of ${num(a.limit)}`), bar(a.used, a.limit),
+                resets ? el("p", { class: "muted small plan-resets" }, `${a.left ? `${num(a.left)} left` : "All used"}, more on ${resets}`) : ""),
+          fact("Saved investigations", el("dd", {}, opens(p, "save") ? num(p.usage.saved) : "Not saved")),
+          fact("Largest log", el("dd", {}, `${p.max_upload_mb} MB`))),
+        el("p", { class: "plan-includes-title" }, "What you get"),
+        el("ul", { class: "plan-features" }, p.features.map((f) => el("li", {}, f))),
+        free ? el("p", { class: "plan-soon" }, "Paid plans are coming soon.") : "");
     }).catch((err) => { body.replaceChildren(el("div", { class: "notice error" }, err.message)); });
-    return el("section", { class: "panel plan-panel" }, el("div", { class: "panel-head" }, el("h2", {}, "Your plan")), body);
+    return el("section", { class: "panel plan-panel" },
+      el("div", { class: "panel-head" }, el("h2", {}, "Your plan"), el("a", { class: "plan-all", href: "/#pricing" }, "See all plans \u2192")),
+      body);
   }
+
 
   // A free comment and a 1-5 rating, from the Account page.
   function feedbackPanel() {
@@ -1366,8 +1785,8 @@
     const msg = el("div", { class: "notice", role: "alert", hidden: true });
     const btn = el("button", { class: "btn btn-primary", type: "submit" }, "Add address");
     const list = el("tbody");
-    const empty = el("p", { class: "muted small", style: "margin:12px 0 0" }, "No trusted addresses yet.");
-    const table = el("div", { class: "table-wrap", style: "margin-top:14px", hidden: true }, el("table", { class: "t" },
+    const empty = el("p", { class: "muted small trusted-empty" }, "No trusted addresses yet.");
+    const table = el("div", { class: "table-wrap", hidden: true }, el("table", { class: "t" },
       el("thead", {}, el("tr", {}, el("th", {}, "Address"), el("th", {}, "Note"), el("th", {}, ""))), list));
     const say = (cls, text) => { msg.className = `notice ${cls}`; msg.textContent = text; msg.hidden = false; };
     async function load() {
@@ -1375,6 +1794,7 @@
       try { items = await call("/api/trusted"); } catch (err) { say("error", err.message); }
       table.hidden = !items.length;
       empty.hidden = !!items.length;
+      drawQuick();
       list.replaceChildren(...(items.length ? items.map((t) => {
         const del = el("button", { class: "btn btn-ghost btn-small", type: "button" }, "Remove");
         del.addEventListener("click", async () => {
@@ -1387,7 +1807,7 @@
     }
     const form = el("form", { class: "form trusted-form", novalidate: true },
       el("div", { class: "trusted-row" },
-        el("div", { class: "field" }, el("label", { for: "t-addr" }, "IP address or network"), addr),
+        el("div", { class: "field" }, el("label", { for: "t-addr" }, "IP or network"), addr),
         el("div", { class: "field" }, el("label", { for: "t-note" }, "Note"), note),
         btn),
       msg);
@@ -1404,8 +1824,9 @@
       finally { btn.disabled = false; }
     });
     load();
+    myPlan().then((p) => { if (!opens(p, "trusted")) empty.remove(), form.replaceWith(lockBox("Trusted addresses", "Mark your own addresses so they are never blocked.", "Pro")); });
     return el("section", { class: "panel trusted-panel" }, el("div", { class: "panel-head" }, el("h2", {}, "Trusted addresses")),
-      el("p", { class: "note", style: "margin:0 0 14px" }, "Your own addresses, such as an office behind one IP or your reverse proxy: one IP, or a whole network like 203.0.113.0/24. Their visitors are still scored and shown, but never blocked or rate-limited."),
+      el("p", { class: "note" }, "Your own addresses, such as an office behind one IP or your reverse proxy: one IP, or a whole network like 203.0.113.0/24. Their visitors are still scored and shown, but never blocked or rate-limited."),
       form, empty, table);
   }
 
@@ -1413,12 +1834,13 @@
   async function boot() {
     try { me = await api("/me"); }
     catch { location.replace("/login"); return; }
+    if (!/^#\/inv\/last/.test(location.hash)) Keep.get(keepUser());   // drops a copy of another account or older than 24 h
     $("#who-name").textContent = me.username;
     $("#avatar").textContent = me.username.slice(0, 1).toUpperCase();
     $("#shell").hidden = false;
     $("#logout").addEventListener("click", async () => {
       try { await api("/logout", { method: "POST" }); } catch { /* already out */ }
-      location.replace("/login");
+      outTo("/login");
     });
     $("#menu").addEventListener("click", () => {
       $("#side").classList.add("open"); $("#scrim").hidden = false; $("#menu").setAttribute("aria-expanded", "true");
@@ -1437,10 +1859,8 @@
     try { slim = localStorage.getItem("aai-slim") === "1"; } catch { /* private mode */ }
     setSlim(slim);
     $("#collapse").addEventListener("click", () => setSlim(!$("#shell").classList.contains("slim")));
-    api("/health").then((h) => {
-      $("#server .dot").className = `dot ${h.model_loaded ? "ok" : "bad"}`;
-      $("#server .lbl").textContent = h.model_loaded ? "Models loaded" : "Models not loaded";
-    }).catch(() => { $("#server .lbl").textContent = "Server not reachable"; });
+    // The sidebar says nothing while all is well; it speaks only when analysis cannot run.
+    api("/health").then((h) => { $("#server").hidden = !!h.model_loaded; }).catch(() => { $("#server").hidden = false; });
     // Notifications: open the panel from the bell; it closes on a click outside or Escape.
     $("#bell").addEventListener("click", (e) => { e.stopPropagation(); toggleNotif($("#notif-panel").hidden); });
     $("#notif-panel").addEventListener("click", (e) => e.stopPropagation());
@@ -1450,7 +1870,14 @@
     document.addEventListener("keydown", (e) => { if (e.key === "Escape") toggleNotif(false); });
     // Search box: results update as you type.
     const q = $("#side-q");
-    q.addEventListener("input", () => { if (location.hash.startsWith("#/search")) renderSearch(); else location.hash = "#/search"; });
+    // Read-only until a person uses it: a password manager cannot fill a saved e-mail into it and open Search.
+    const writable = () => { q.readOnly = false; };
+    q.addEventListener("pointerdown", writable); q.addEventListener("focus", writable);
+    q.addEventListener("blur", () => { q.readOnly = true; });
+    q.addEventListener("input", () => {
+      if (document.activeElement !== q) { q.value = ""; return; }
+      if (location.hash.startsWith("#/search")) renderSearch(); else location.hash = "#/search";
+    });
     q.addEventListener("keydown", (e) => { if (e.key === "Escape") { q.value = ""; q.blur(); location.hash = "#/home"; } });
     $(".top-search").addEventListener("click", () => q.focus());
     // Keyboard shortcuts: / search, N new, G then O/I/A.
@@ -1465,6 +1892,13 @@
     });
     window.addEventListener("hashchange", route);
     route();
+    if (me.tour) setTimeout(startTour, 700);   // a new account, once the first page is drawn
+  }
+  function startTour() {
+    Tour.start({ name: me.username, plan: me.plan, done: () => {
+      if (me.tour) api("/api/account/tour-done", { method: "POST" }).catch(() => { /* it opens again next time */ });
+      me.tour = false;
+    } });
   }
   boot();
 })();

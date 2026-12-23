@@ -73,6 +73,14 @@ CREATE TABLE IF NOT EXISTS feedback (
     created_at REAL NOT NULL
 );
 CREATE INDEX IF NOT EXISTS feedback_inv ON feedback(user_id, investigation_id);
+CREATE TABLE IF NOT EXISTS identities (
+    provider   TEXT NOT NULL,              -- 'google' or 'github' (backend/app/social.py)
+    subject    TEXT NOT NULL,              -- the provider's own id of the person; never changes, unlike the e-mail
+    user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    created_at REAL NOT NULL,
+    PRIMARY KEY (provider, subject),
+    UNIQUE (user_id, provider)
+);
 CREATE TABLE IF NOT EXISTS trusted_addresses (
     id         INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -106,6 +114,9 @@ class Store:
             with self._db:
                 self._db.execute("ALTER TABLE users ADD COLUMN plan TEXT NOT NULL DEFAULT 'free'")
                 self._db.execute("UPDATE users SET plan = 'pro'")
+        # The Partner plan was renamed Ultra (backend/app/plans.py).
+        with self._db:
+            self._db.execute("UPDATE users SET plan = 'ultra' WHERE plan = 'partner'")
         # Invite codes came later: the code a sign-up used is kept on its row until the e-mail is confirmed.
         if "invite" not in [r[1] for r in self._db.execute("PRAGMA table_info(users)")]:
             with self._db:
@@ -114,6 +125,15 @@ class Store:
         if "retention_days" not in [r[1] for r in self._db.execute("PRAGMA table_info(users)")]:
             with self._db:
                 self._db.execute("ALTER TABLE users ADD COLUMN retention_days INTEGER NOT NULL DEFAULT 0")
+        # Accounts made with Google or GitHub have no password until the owner sets one.
+        if "has_password" not in [r[1] for r in self._db.execute("PRAGMA table_info(users)")]:
+            with self._db:
+                self._db.execute("ALTER TABLE users ADD COLUMN has_password INTEGER NOT NULL DEFAULT 1")
+        # The first-visit tour is for new accounts: everybody who was here before it has "seen" it.
+        if "tour_done" not in [r[1] for r in self._db.execute("PRAGMA table_info(users)")]:
+            with self._db:
+                self._db.execute("ALTER TABLE users ADD COLUMN tour_done INTEGER NOT NULL DEFAULT 0")
+                self._db.execute("UPDATE users SET tour_done = 1")
         self._lock = threading.Lock()
 
     def _q(self, sql, args=(), one=False):
@@ -146,6 +166,51 @@ class Store:
         except sqlite3.IntegrityError:
             return None
 
+    def add_social_user(self, username, password_record, email, provider, subject, status="active"):
+        """An account made with Google or GitHub, together with its identity (both or neither).
+        Returns the new id, or None when the user name, e-mail or identity is taken."""
+        now = time.time()
+        try:
+            with self._lock, self._db:
+                uid = self._db.execute(
+                    "INSERT INTO users (username, email, password, totp_secret, totp_confirmed, status, created_at, "
+                    "has_password) VALUES (?, ?, ?, '', 1, ?, ?, 0)",
+                    (username, email, json.dumps(password_record), status, now),
+                ).lastrowid
+                self._db.execute(
+                    "INSERT INTO identities (provider, subject, user_id, created_at) VALUES (?, ?, ?, ?)",
+                    (provider, subject, uid, now),
+                )
+                return uid
+        except sqlite3.IntegrityError:
+            return None
+
+    def add_identity(self, user_id, provider, subject):
+        """False when this Google/GitHub account, or this provider for this user, is already connected."""
+        try:
+            self._exec(
+                "INSERT INTO identities (provider, subject, user_id, created_at) VALUES (?, ?, ?, ?)",
+                (provider, subject, user_id, time.time()),
+            )
+            return True
+        except sqlite3.IntegrityError:
+            return False
+
+    def remove_identity(self, user_id, provider):
+        with self._lock, self._db:
+            return self._db.execute(
+                "DELETE FROM identities WHERE user_id = ? AND provider = ?", (user_id, provider)
+            ).rowcount > 0
+
+    def identities(self, user_id):
+        return [r["provider"] for r in self._q(
+            "SELECT provider FROM identities WHERE user_id = ? ORDER BY created_at", (user_id,))]
+
+    def user_by_identity(self, provider, subject):
+        return self._user(self._q(
+            "SELECT u.* FROM users u JOIN identities i ON i.user_id = u.id WHERE i.provider = ? AND i.subject = ?",
+            (provider, subject), one=True))
+
     def user_by_name(self, username):
         return self._user(self._q("SELECT * FROM users WHERE username = ?", (username,), one=True))
 
@@ -175,10 +240,11 @@ class Store:
         return [dict(r) for r in rows]
 
     def update_user(self, user_id, **fields):
-        allowed = {"username", "email", "status", "plan", "invite", "retention_days", "last_login", "totp_secret", "totp_confirmed", "totp_last_step"}
+        allowed = {"username", "email", "status", "plan", "invite", "retention_days", "tour_done", "last_login", "totp_secret", "totp_confirmed", "totp_last_step"}
         sets = {k: v for k, v in fields.items() if k in allowed}
         if "password" in fields:
             sets["password"] = json.dumps(fields["password"])
+            sets["has_password"] = 1
         if not sets:
             return
         cols = ", ".join(f"{k} = ?" for k in sets)
@@ -305,7 +371,7 @@ class Store:
             "FROM feedback f LEFT JOIN investigations i ON i.id = f.investigation_id WHERE f.consent = 1 ORDER BY f.id")]
 
     # ------------------------------------------------------------------ plan usage
-    USAGE_KEEP = 8 * 86400  # longest usage window (7 days) plus a day; older rows count for nothing
+    USAGE_KEEP = 40 * 86400  # Free counts analyses per calendar month (plans.free_use); older rows count for nothing
 
     def record_use(self, user_id, at=None):
         """Counts one analysed log; returns its id (so a failed analysis can give it back). Drops this
@@ -329,10 +395,6 @@ class Store:
     def start_window(self, user_id, wid, at):
         self._exec("INSERT INTO usage_windows (user_id, wid, started_at) VALUES (?, ?, ?) "
                    "ON CONFLICT(user_id, wid) DO UPDATE SET started_at = excluded.started_at", (user_id, wid, at))
-
-    def oldest_use_since(self, user_id, since):
-        """Time of the oldest use at or after `since` (None if there is none): a usage window frees up from there."""
-        return self._q("SELECT MIN(at) AS t FROM usage WHERE user_id = ? AND at >= ?", (user_id, since), one=True)["t"]
 
     # ------------------------------------------------------------------ trusted addresses
     # Addresses an account trusts (an office NAT, its own proxy, a monitoring service). Visitors from them are

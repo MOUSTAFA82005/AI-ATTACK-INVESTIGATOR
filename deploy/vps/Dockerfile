@@ -16,10 +16,11 @@ RUN useradd -m -u 1000 app && mkdir -p /data && chown app /data
 WORKDIR /home/app/site
 COPY deploy/requirements.txt deploy/requirements.txt
 RUN pip install --no-cache-dir -r deploy/requirements.txt
-COPY --chown=app backend backend
-COPY --chown=app ml ml
-COPY --chown=app frontend frontend
-COPY --from=models --chown=app /tmp/m/models/ models/
+# Owned by root: the app can read its own code and models but never change them.
+COPY backend backend
+COPY ml ml
+COPY frontend frontend
+COPY --from=models /tmp/m/models/ models/
 USER app
 EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=5s --retries=3 \
