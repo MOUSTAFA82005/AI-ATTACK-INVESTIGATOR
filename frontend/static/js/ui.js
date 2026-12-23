@@ -51,9 +51,11 @@ const NICE = {
   data_theft: "Data theft", rate_limit: "Rate limit", other: "Other payload", recon: "Recon",
   intrusion: "Intrusion", exploitation: "Exploitation", block: "Block", allow: "Allow",
   nosql: "NoSQL injection", xxe: "XXE", ssrf: "SSRF", ssti: "Template injection", ldap: "LDAP injection",
-  xpath: "XPath injection", log4j: "Log4Shell", tool_other: "Attack tool",
+  xpath: "XPath injection", log4j: "Log4Shell", tool_other: "Attack tool", webshell: "Web shell",
 };
 const nice = (x) => NICE[x] || String(x ?? "").replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
+/** 1 for a visitor whose attack worked: listed first, even when a louder one has a higher number. */
+const critical = (s) => Number(s.risk_level === "critical");
 const num = (x) => (x ?? 0).toLocaleString("en");
 const pct = (x, d = 1) => `${(100 * (x || 0)).toFixed(d)}%`;
 

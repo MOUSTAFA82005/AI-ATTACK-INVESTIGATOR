@@ -27,7 +27,7 @@ from ml.detector import ROOT
 STEPS = ["scan", "enum", "bruteforce", "sqli", "xss", "traversal", "cmdi"]
 MIN_RUN = 2
 NEXT_STEP_PATH = ROOT / "models" / "next_step.json"
-_BEHAVIOUR_STEP = {"scan": "scan", "enumeration": "enum", "bruteforce": "bruteforce"}
+_BEHAVIOUR_STEP = {"scan": "scan", "enumeration": "enum", "bruteforce": "bruteforce", "webshell": "cmdi"}
 
 
 def merge_steps(activities, min_run=MIN_RUN):
@@ -50,7 +50,7 @@ def session_steps(req):
     # they became 100+ alternating "steps" on a real log (AIT), which is the tool's own order,
     # not the attacker's decisions.
     act = [
-        "scan" if b == "scan" else t if p == 1 else _BEHAVIOUR_STEP.get(b, "")
+        "scan" if b == "scan" else t if p == 1 and b != "webshell" else _BEHAVIOUR_STEP.get(b, "")
         for p, b, t in zip(flagged["pred"], flagged["behaviour"], flagged["type_pred"])
     ]
     flagged = flagged.assign(_act=act)

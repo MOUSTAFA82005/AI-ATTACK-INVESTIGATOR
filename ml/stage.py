@@ -77,6 +77,7 @@ def rule_stages(req):
 
     brute = req["behaviour"] == "bruteforce"
     stage[brute] = "intrusion"
+    shell = req["behaviour"] == "webshell"
     payload = req["pred"] == 1
     stage[payload] = "intrusion"
     stage[payload & big] = "exploitation"
@@ -84,6 +85,8 @@ def rule_stages(req):
     # answer: many sites (Juice Shop) send their normal page with 200 for any unknown path.
     probe = probe_only(req)
     stage[(payload | (req["behaviour"] == "scan")) & probe] = "recon"
+
+    stage[shell] = "exploitation"
 
     # A login that succeeds after failed ones in the same session: the guessing worked.
     order = req.sort_values(["session", "timestamp"], kind="stable").index
@@ -230,4 +233,6 @@ def request_stages(req, model="default"):
     if rows.any():
         X = stage_features(req)[rows]
         stage[rows] = np.array(STAGES)[model.predict(X)]
+        # The site ran the planted script (ml/webshell.py): the attacker is already in.
+        stage[(req["behaviour"] == "webshell") & (stage != "data_theft")] = "exploitation"
     return stage
