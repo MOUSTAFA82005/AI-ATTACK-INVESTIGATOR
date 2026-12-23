@@ -240,5 +240,8 @@ def plans():
 def my_plan(user=Depends(require_user)):
     store = get_auth().store
     pid = plan_of(store.user_by_id(user["id"]))
-    return {"plan": pid, **plan_info(pid),
+    info = plan_info(pid)
+    from backend.app.main import MAX_UPLOAD_MB   # the server's own limit, which may be lower than the plan's
+    info["max_upload_mb"] = min(info["max_upload_mb"], MAX_UPLOAD_MB)
+    return {"plan": pid, **info,
             "usage": {"saved": store.count_investigations(user["id"]), "analyses": free_use(store, user)}}

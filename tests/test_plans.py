@@ -400,3 +400,13 @@ def test_waiting_logs_of_higher_plans_go_first():
 
 def test_priority_of_plans():
     assert plans.PRIORITY == {"ultra": 2, "max": 1}
+
+
+def test_server_limit_lowers_every_plan_but_never_raises_it(client, monkeypatch):
+    # AAI_MAX_UPLOAD_MB on a small server: Ultra's 200 MB becomes the server's 50, Free's 10 stays 10.
+    monkeypatch.setattr(main, "MAX_UPLOAD_MB", 50)
+    set_plan(client, "ultra")
+    assert client.get("/api/plan").json()["max_upload_mb"] == 50
+    assert {p["id"]: p["max_upload_mb"] for p in client.get("/api/plans").json()["plans"]}["ultra"] == 200
+    set_plan(client, "free")
+    assert client.get("/api/plan").json()["max_upload_mb"] == 10

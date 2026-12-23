@@ -57,6 +57,11 @@ app = FastAPI(
 )
 FRONTEND = ROOT / "frontend"
 MAX_UPLOAD_MB = 200  # the largest plan's log (plans.PLANS: Ultra); each plan has its own, smaller or equal
+# A small server can take less than the largest plan: AAI_MAX_UPLOAD_MB lowers the limit for every plan (never raises it).
+try:
+    MAX_UPLOAD_MB = max(1, min(MAX_UPLOAD_MB, int(os.environ.get("AAI_MAX_UPLOAD_MB", "") or MAX_UPLOAD_MB)))
+except ValueError:
+    pass
 MAX_UPLOAD_BYTES = MAX_UPLOAD_MB * 1024 * 1024
 MAX_FILENAME = 120  # characters of the uploaded file's name that are kept
 MAX_JOBS = 2  # log analyses that may run at the same time (they use the CPU) ...
