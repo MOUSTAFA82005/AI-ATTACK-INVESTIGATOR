@@ -592,7 +592,7 @@
     for (const t of timeline) if (t.is_attack && t.attack_type) types[t.attack_type] = (types[t.attack_type] || 0) + 1;
     const levels = Object.fromEntries(LEVELS.map((l) => [l, sessions.filter((s) => s.risk_level === l).length]));
     const stages = Object.fromEntries(STAGES.map((st) => [st, sessions.filter((s) => (s.stage_path || []).includes(st)).length]));
-    const top = sessions.filter((s) => s.risk_score > 0).sort((a, b) => b.risk_score - a.risk_score).slice(0, 5);
+    const top = sessions.filter((s) => s.risk_score > 0).sort((a, b) => critical(b) - critical(a) || b.risk_score - a.risk_score).slice(0, 5);
     put(...banners,
       verdict(attacks, flaggedCount, null),
       el("section", { class: "kpis summary", "aria-label": "Summary" },
@@ -673,7 +673,7 @@
     const draw = () => {
       const q = search.value.trim().toLowerCase();
       const list = sessions.filter((s) => (!flagged.checked || s.risk_score > 0) && (!q || haystack(s).includes(q)))
-        .sort((a, b) => (b.risk_score || 0) - (a.risk_score || 0) || (b.requests || 0) - (a.requests || 0));
+        .sort((a, b) => critical(b) - critical(a) || (b.risk_score || 0) - (a.risk_score || 0) || (b.requests || 0) - (a.requests || 0));
       if (!list.length) {
         tbody.replaceChildren(el("tr", {}, el("td", { colspan: 7, class: "muted", style: "padding:28px 0;text-align:center" },
           sessions.length ? (flagged.checked && !q ? "No visitor was flagged in this log. Untick “Flagged only” to see everyone." : "No visitor matches the filter.") : "No requests in this log.")));

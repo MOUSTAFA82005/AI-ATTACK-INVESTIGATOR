@@ -42,6 +42,7 @@ from ml.defense import FixFinder, add_defense, load_block_rules  # noqa: E402
 from ml.outliers import unusual_requests  # noqa: E402
 from ml.explain import reasons  # noqa: E402
 from ml.probes import PROBE_REASON, probe_rows  # noqa: E402
+from ml.webshell import REASON as WEB_SHELL_REASON  # noqa: E402
 from backend.app.privacy import mask_path, mask_secrets  # noqa: E402
 from backend.app.auth import COOKIE, bootstrap_from_env, get_auth, is_https, require_user  # noqa: E402
 from backend.app import accounts, campaigns, feedback, history, plans, social, trusted  # noqa: E402
@@ -537,7 +538,7 @@ def _investigate(raw, threshold, filename, mode):
     df["pred"] = (df["label"] == "attack").astype(int)
     df["proba"] = df.pop("_proba")  # input of the behaviour model, as in eval/final_test.py
     df["attack_prob"] = df["proba"]  # defence rules use the unrounded value too
-    sessions, reqs = analyze_sessions(df, context_model, failed_login_rule=True)
+    sessions, reqs = analyze_sessions(df, context_model, failed_login_rule=True, web_shell_rule=True)
 
     # Requests in time order. Rows without a readable time go last; ties keep file order.
     reqs = reqs.assign(_t=pd.to_datetime(reqs["timestamp"], utc=True, errors="coerce"))
@@ -572,7 +573,10 @@ def _investigate(raw, threshold, filename, mode):
         for i in timelines.get(s["session"], ()):
             r = {c: values[i] for c, values in cols.items()}
             source = rows[r["row"]]  # the row as parsed (has unusual + reasons)
-            if r["label"] == "attack":
+            shell = r["behaviour"] == "webshell"
+            if shell:
+                attack_type = "webshell"  # says more than the payload inside the command
+            elif r["label"] == "attack":
                 attack_type = r["attack_type"]
             elif r["session_attack"] == 1 and behaviours:
                 attack_type = r["behaviour"]  # part of a behaviour, not a single-request attack
@@ -592,7 +596,7 @@ def _investigate(raw, threshold, filename, mode):
                     "attack_type": attack_type,
                     "stage": r["stage"],
                     "unusual": source["unusual"],
-                    "reasons": list(source["reasons"]),
+                    "reasons": list(source["reasons"]) + ([WEB_SHELL_REASON] if shell else []),
                 }
             )
         s["timeline"] = timeline

@@ -16,7 +16,7 @@ description: The known weak spots of TALON INVESTIGATOR, said openly: what an ac
 <h2>What it can miss</h2>
 <ul>
 <li><strong>A single request.</strong> A visitor who asks once and leaves gives little to go on. On our last sealed test with real internet traffic, it caught 31% of all attackers, and about 70% of those who sent ten requests or more.</li>
-<li><strong>A quiet web shell.</strong> Once a back door is in place, using it looks almost like opening a page. In our own example log, that visitor gets only a <em>low</em> risk. Always look at the low ones too, and <a href="/guides/find-web-shell-in-access-log">search for web shells</a> by hand.</li>
+<li><strong>A well-hidden web shell.</strong> It marks a script in an upload folder that answers commands or receives data, and scripts named like known web shells. A back door added inside one of your own pages, or used without a visible command, can still look like opening a page. <a href="/guides/find-web-shell-in-access-log">Search for web shells</a> by hand too.</li>
 <li><strong>Slow password guessing</strong> from many addresses, a few tries from each.</li>
 </ul>
 

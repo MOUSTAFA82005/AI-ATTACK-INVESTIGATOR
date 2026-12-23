@@ -39,6 +39,7 @@ import pandas as pd
 
 from ml.features import is_probe_path
 from ml import graphql
+from ml.webshell import web_shell_rows
 
 SESSION_GAP = pd.Timedelta(minutes=30)  # a new session starts after 30 min of silence
 
@@ -357,6 +358,14 @@ def _one_session(s, learned=None, failed_login_rule=False):
             f"{known} request{'s' if known > 1 else ''} for files that scanners look for "
             "(backups, dumps, config or version-control files) that the site does not have"
         )
+    shell = [p for p, hit in zip(s["_path0"], s["web_shell"]) if hit] if "web_shell" in s else []  # ml/webshell.py
+    if shell:
+        behaviours.append("webshell")
+        score += 70
+        reasons.append(
+            f"{len(shell)} request{'s' if len(shell) > 1 else ''} to what looks like a web shell, a script planted on "
+            f"the site to run commands: {shell[0]}"
+        )
     if stats["server_errors"] >= MIN_SERVER_ERRORS and score:
         score += 10
         reasons.append(f"{stats['server_errors']} server errors")
@@ -381,13 +390,14 @@ def session_rows(session):
     return where
 
 
-def analyze_sessions(df, context_model=None, failed_login_rule=False):
+def analyze_sessions(df, context_model=None, failed_login_rule=False, web_shell_rule=False):
     """
     context_model: the learned behaviour model (ml/context_model.py). With it, the model
     decides which requests are brute force / enumeration / scan and the thresholds above
     are not used; without it, the hand-written rules decide (kept as the baseline).
     failed_login_rule: also call it brute force when a login form refuses one visitor again and again and the
     model said nothing (RULE_FAILED_LOGINS). Off by default, so the sealed tests stay reproducible.
+    web_shell_rule: also mark the use of a script planted on the site (ml/webshell.py). Off by default, same reason.
 
     df: one row per request with columns ip, timestamp, method, path, status,
     and pred (1 if the per-request model called it an attack).
@@ -411,6 +421,9 @@ def analyze_sessions(df, context_model=None, failed_login_rule=False):
         d["_learned"] = pd.Series(names, index=ordered.index).reindex(d.index).values
         learned = d["_learned"].tolist()
     cols = _session_columns(d)
+    if web_shell_rule:
+        d["_shell"] = web_shell_rows(d.sort_values("_t", kind="stable"), d["_soft404"]).reindex(d.index)
+        cols["web_shell"] = d["_shell"].tolist()
     rows = []
     for k, where in session_rows(d["session"]).items():
         s = {c: [v[i] for i in where] for c, v in cols.items()}
@@ -455,6 +468,8 @@ def analyze_sessions(df, context_model=None, failed_login_rule=False):
             d.loc[marks[name], "behaviour"] = name
     if "known_probe" in d:  # a known scanner target is part of the scan
         d.loc[d["known_probe"].astype(bool) & (d["behaviour"] == ""), "behaviour"] = "scan"
+    if web_shell_rule:  # the most serious one: it wins over the other behaviours
+        d.loc[d.pop("_shell"), "behaviour"] = "webshell"
     d["session_attack"] = (d["behaviour"] != "").astype(int)
     d = d.drop(columns=["_t", "_path0", "_soft404", "_login", "_res", "_id", "_visitor"])
     return sessions.sort_values("risk_score", ascending=False, kind="stable").reset_index(drop=True), d

@@ -1,4 +1,4 @@
-// Guide pages: copy buttons, the filter over the list of guides, the marked line in "On this page", and closing the phone menu. The text works without it.
+// Guide pages: motion while scrolling, copy buttons, the filter over the list of guides, the marked line in "On this page", and closing the phone menu. The text works without it.
 "use strict";
 
 for (const pre of document.querySelectorAll("main pre.cmd, main pre.code")) {
@@ -15,10 +15,11 @@ for (const pre of document.querySelectorAll("main pre.cmd, main pre.code")) {
     try {
       await navigator.clipboard.writeText(pre.textContent);
       button.textContent = "Copied";
+      button.classList.add("done");
     } catch {
       button.textContent = "Failed";
     }
-    setTimeout(() => { button.textContent = "Copy"; }, 1600);
+    setTimeout(() => { button.textContent = "Copy"; button.classList.remove("done"); }, 1600);
   });
   box.append(pre, button);
 }
@@ -63,7 +64,9 @@ for (const nav of document.querySelectorAll(".side nav, .menu nav")) {
       let shown = 0;
       for (const li of group.querySelectorAll("li")) {
         const text = `${head} ${li.textContent} ${li.firstElementChild.pathname}`.toLowerCase();
+        const was = li.hidden;
         li.hidden = !words.every((w) => text.includes(w));
+        li.classList.toggle("back", was && !li.hidden);
         if (!li.hidden) shown += 1;
       }
       group.hidden = !shown;
@@ -77,3 +80,19 @@ for (const nav of document.querySelectorAll(".side nav, .menu nav")) {
 const here = document.querySelector(".side a[aria-current]");
 const list = document.querySelector(".side");
 if (here && here.offsetTop > list.clientHeight - 80) list.scrollTop = here.offsetTop - list.clientHeight / 2;
+
+// Boxes below the first screen come in when they are reached. Plain text is never hidden, and nothing is without this script.
+if ("IntersectionObserver" in window && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+  const seen = new IntersectionObserver((entries) => {
+    entries.filter((e) => e.isIntersecting).forEach((e, i) => {
+      e.target.style.setProperty("--d", `${Math.min(i, 5) * 0.05}s`);
+      e.target.classList.replace("wait", "seen");
+      seen.unobserve(e.target);
+    });
+  }, { rootMargin: "0px 0px -40px" });
+  for (const box of document.querySelectorAll("main .cards a, main .copy-box, main pre.out, main .table-wrap, main .shot, main .guide-try, main .pager a")) {
+    if (box.getBoundingClientRect().top < innerHeight) continue;
+    box.classList.add("wait");
+    seen.observe(box);
+  }
+}

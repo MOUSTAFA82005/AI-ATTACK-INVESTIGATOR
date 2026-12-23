@@ -39,7 +39,7 @@ from ml.stage import STAGES
 
 BLOCK_RULES_PATH = ROOT / "models" / "block_rules.joblib"
 PAYLOAD_STEPS = TYPES  # sqli, xss, traversal, cmdi and the newer families
-_BEHAVIOUR_STEP = {"scan": "scan", "enumeration": "enum", "bruteforce": "bruteforce"}
+_BEHAVIOUR_STEP = {"scan": "scan", "enumeration": "enum", "bruteforce": "bruteforce", "webshell": "webshell"}
 _WORD = re.compile(r"[a-z][a-z0-9_]+")
 _USER_FIELD = re.compile(r"^(user(name)?|email|login|uname|account)$", re.I)
 SLOW_GAP_SECONDS = 5  # median gap between login attempts above this = spread out (slow)
@@ -53,7 +53,7 @@ def step_rows(req):
     """{session: {step: rows}} for every flagged request, step as in ml/next_step.py."""
     flagged = req[(req["pred"] == 1) | (req["session_attack"] == 1)]
     step = [
-        t if p == 1 else _BEHAVIOUR_STEP.get(b, "")
+        t if p == 1 and b != "webshell" else _BEHAVIOUR_STEP.get(b, "")
         for p, b, t in zip(flagged["pred"], flagged["behaviour"], flagged["type_pred"])
     ]
     flagged = flagged.assign(_step=step)
@@ -144,6 +144,27 @@ class FixFinder:
         if family is None:
             out = [(e, s) for e, s in out if s > 0]
         return out[:k]
+
+
+# The answer to a web shell (ml/webshell.py) is always the same, so the k-NN is not asked. It is kept out of the
+# knowledge base because a new entry there would move the similarity of every other entry.
+WEB_SHELL_FIX = {
+    "id": "web-shell",
+    "title": "Web shell on the server",
+    "owasp": "A04:2021 Insecure Design",
+    "cwe": "CWE-434",
+    "source": "OWASP File Upload Cheat Sheet",
+    "similarity": 1.0,
+    "fix": [
+        "Treat the server as broken into: take the site offline or limit it to your own address, and keep a copy of "
+        "the file and the logs before you delete anything.",
+        "Find how the file got there (an upload form, a plugin, a stolen password), close that way, and look for "
+        "other new or changed scripts, scheduled tasks and admin accounts.",
+        "Restore from a clean backup if you have one, then change every password and key the server could read.",
+        "Turn off script execution in upload folders, accept only the file types you need, and give uploaded files "
+        "new names outside the web root.",
+    ],
+}
 
 
 # ------------------------------------------------------------------ 2) action: Decision Tree
@@ -300,6 +321,12 @@ def waf_rules(ip, action, steps, rule_id=1000001):
                 f"# nginx: location ^~ {page.rsplit('/', 1)[0] or page} "
                 "{ limit_req zone=objects burst=10; }"
             )
+        elif step == "webshell":
+            folder = re.match(r"(?:/[^/]+)*/", page or "")
+            if folder and folder.group() != "/":
+                name = re.escape(folder.group()).replace(r"\/", "/")
+                rules.append(f"# nginx: location ~* ^{name}.*\\.(php\\d?|phtml|phar|jspx?|aspx?|cgi|pl)$ {{ deny all; }}")
+            rules.append("# remove the file from the server: blocking the address does not remove the way in")
         elif step == "scan":
             rules.append(r'# nginx: location ~ /\.(?!well-known) { deny all; }  # hidden files (.git, .env)')
             rules.append(r"# nginx: location ~* \.(bak|old|swp|orig|sql)$ { deny all; }  # backups")
@@ -385,6 +412,9 @@ def add_defense(req, sessions, finder=None, tree=None, k=2):
             reason = "no attack seen"
         fixes = []
         for step, rows in st.items():
+            if step == "webshell":
+                fixes.append({"step": step, "matches": [WEB_SHELL_FIX | {"fix": list(WEB_SHELL_FIX["fix"])}]})
+                continue
             near = finder.nearest(evidence_text(step, rows), k, family=step)
             fixes.append(
                 {
