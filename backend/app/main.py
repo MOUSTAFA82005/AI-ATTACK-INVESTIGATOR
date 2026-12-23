@@ -105,7 +105,7 @@ def _site(request: Request) -> str:
 
 @app.get("/robots.txt", include_in_schema=False)
 def robots(request: Request):
-    return PlainTextResponse("User-agent: *\nDisallow: /app\nDisallow: /api/\nDisallow: /auth/\n"
+    return PlainTextResponse("User-agent: *\nDisallow: /api/\nDisallow: /auth/\n"
                              f"Allow: /\n\nSitemap: {_site(request)}/sitemap.xml\n")
 
 
