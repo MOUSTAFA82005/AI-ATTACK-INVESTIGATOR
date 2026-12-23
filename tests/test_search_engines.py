@@ -15,7 +15,8 @@ def test_robots_keeps_the_dashboard_out_and_points_at_the_sitemap(monkeypatch):
     monkeypatch.setenv("AAI_PUBLIC_URL", "https://talon-investigator.me/")
     r = client.get("/robots.txt")
     assert r.status_code == 200 and r.headers["content-type"].startswith("text/plain")
-    for line in ("Disallow: /app", "Disallow: /api/", "Disallow: /auth/", "Sitemap: https://talon-investigator.me/sitemap.xml"):
+    assert "Disallow: /app" not in r.text and "/static" not in r.text  # /app has noindex; CSS and JS must stay readable
+    for line in ("Disallow: /api/", "Disallow: /auth/", "Sitemap: https://talon-investigator.me/sitemap.xml"):
         assert line in r.text
 
 

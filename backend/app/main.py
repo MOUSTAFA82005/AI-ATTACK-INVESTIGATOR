@@ -94,7 +94,8 @@ for _path, _file in PAGES.items():
     app.add_api_route(_path, (lambda f=_file: FileResponse(FRONTEND / f)), methods=["GET"], include_in_schema=False)
 app.mount("/static", StaticFiles(directory=FRONTEND / "static"), name="static")
 
-# Search engines: what to read (the public pages) and what to leave alone (the dashboard, the API, sign-in steps).
+# Search engines: what to read (the public pages) and what to leave alone (the API, sign-in steps). The dashboard
+# stays readable on purpose: it carries noindex, which Google only sees if it may open the page.
 PUBLIC_PAGES = ("/", "/signup", "/privacy", "/terms")
 
 
