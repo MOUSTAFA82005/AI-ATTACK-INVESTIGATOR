@@ -1,0 +1,49 @@
+title: How to read a TALON INVESTIGATOR report
+short: Read the report
+group: Use TALON INVESTIGATOR
+card: Risk, score, stage and action explained.
+description: What risk, score, stage and action mean in a TALON INVESTIGATOR report, where to look first, and how to check a visitor before you block anybody.
+---
+<p>A report answers three questions: who attacked, what they tried, and what to do about them. Read it in that order.</p>
+
+<h2>1. Start with the visitors</h2>
+<p>Open the <strong>Visitors</strong> tab. The worst are at the top.</p>
+{{img:report-visitors.webp|The Visitors tab, with eight flagged visitors, their risk, what happened and the suggested action}}
+<p>A visitor is one address with one browser. After 30 minutes of silence, the same address counts as a new visit.</p>
+
+<h2>2. Risk</h2>
+<p>The number goes from 0 to 100, and grows with what was seen: attack requests, refused logins, IDs counted through, hidden files asked for.</p>
+<ul>
+<li><strong>Critical:</strong> high risk, and the attack seems to have got through</li>
+<li><strong>High:</strong> 70 or more</li>
+<li><strong>Medium:</strong> 30 to 69</li>
+<li><strong>Low:</strong> under 30. Often harmless, but not always: open it and look.</li>
+</ul>
+
+<h2>3. What happened</h2>
+<p>An attack is recognised in one of two ways:</p>
+<ul>
+<li><strong>By payload:</strong> the request itself carries the attack, such as SQL in a parameter. It gets a score between 0 and 1.</li>
+<li><strong>By behaviour:</strong> each request looks normal, but together they do not. A hundred logins, or sixty orders one after another.</li>
+</ul>
+<p>The <strong>Attack requests</strong> tab lists every one, with the reason next to it. <strong>Needs a look</strong> marks requests that came close to the limit. They are not counted as attacks.</p>
+
+<h2>4. Stage</h2>
+<p>How far the attacker seems to have got: <em>recon</em> (looking around), <em>intrusion</em> (trying to get in), <em>exploitation</em> (it probably worked) or <em>data theft</em> (data probably left). It is worked out from the log alone, so treat it as a strong hint and check it on your site. The stage is part of the paid plans, which are coming soon.</p>
+
+<h2>5. Action</h2>
+<ul>
+<li><strong>Block:</strong> stop this address. See <a href="/guides/block-ip-address-nginx-apache">how to block it</a>.</li>
+<li><strong>Rate limit:</strong> slow it down. This is safer when real people may share the address.</li>
+<li><strong>Allow:</strong> nothing serious enough to act on.</li>
+</ul>
+<p>These are suggestions. TALON INVESTIGATOR never touches your server, so nothing is blocked until you do it.</p>
+
+<h2>6. Check before you act</h2>
+<ol>
+<li>Open the visitor and read a few of the requests. Do they look like an attack to you?</li>
+<li>Is it your office, your monitoring, or your own security test?</li>
+<li>Is it a proxy with many people behind it?</li>
+</ol>
+<p>When the report is wrong, tell us in <strong>Account</strong>, under <strong>Feedback</strong>. It helps us to improve.</p>
+<p>The results can be wrong in both directions. <a href="/guides/what-talon-can-miss">What it can miss</a> tells you where.</p>

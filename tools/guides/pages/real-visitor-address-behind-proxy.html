@@ -1,0 +1,36 @@
+title: How to log the real visitor address behind Cloudflare or a proxy
+short: Real address behind a proxy
+group: Protect your site
+card: Cloudflare, load balancers and Docker.
+description: Every visitor in your log has the same address? Set up Nginx or Apache to log the real one behind Cloudflare, a load balancer or Docker, without being fooled.
+---
+<p>If a proxy, a load balancer or Cloudflare stands in front of your site, your server talks only to <em>it</em>. The log then shows the same few addresses for everybody, and you cannot tell an attacker from a customer.</p>
+
+<h2>1. Is this your problem?</h2>
+```show
+awk '{print $1}' access.log | sort | uniq -c | sort -rn | head -n 3
+```
+<p>This example is healthy: many visitors, many addresses. If nearly all your lines share one address, or it starts with <code>10.</code>, <code>172.16.</code> to <code>172.31.</code>, or <code>192.168.</code>, you are looking at your own proxy.</p>
+
+<h2>2. Nginx</h2>
+<p>The proxy passes the real address in a header, usually <code>X-Forwarded-For</code>. Tell Nginx which proxy it may believe. This goes in the <code>http</code> block:</p>
+```code
+set_real_ip_from 10.0.0.5;          # the address of your proxy
+real_ip_header   X-Forwarded-For;
+```
+<p>For Cloudflare the header is <code>CF-Connecting-IP</code>, and you need one <code>set_real_ip_from</code> line for each range in <a href="https://www.cloudflare.com/ips/" rel="noopener noreferrer">Cloudflare's list</a>.</p>
+
+<h2>3. Apache</h2>
+```code
+RemoteIPHeader X-Forwarded-For
+RemoteIPInternalProxy 10.0.0.5
+```
+<p>Turn the module on with <code>sudo a2enmod remoteip</code>. Then change <code>%h</code> to <code>%a</code> in your <code>LogFormat</code> line, or the log goes on showing the proxy.</p>
+
+<h2>4. Never believe everybody</h2>
+<p>Any visitor can send an <code>X-Forwarded-For</code> header with an address they made up. If you trust all senders, for example with <code>set_real_ip_from 0.0.0.0/0</code>, an attacker can appear under a new address with each request, or put the blame on somebody else. List only your own proxies.</p>
+<p>For the same reason, the server should accept web traffic only from the proxy. Otherwise an attacker who finds its address goes around the proxy and everything it blocks.</p>
+
+<h2>5. Check it</h2>
+<p>Reload the server, open the site from your phone without Wi-Fi, and read the last lines of the log. You should see the phone's address, not the proxy's.</p>
+<p>Older lines cannot be repaired. When you study an attack from before the change, ask the proxy's own log for the addresses.</p>

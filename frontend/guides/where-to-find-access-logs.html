@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0e0f12">
+<title>Where to find your web server access log · TALON INVESTIGATOR</title>
+<meta name="description" content="Where Nginx, Apache, IIS, Caddy, Docker, cPanel and AWS keep the access log, how to ask the server itself, and how to copy the file to your computer.">
+<link rel="canonical" href="https://talon-investigator.me/guides/where-to-find-access-logs">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="TALON INVESTIGATOR">
+<meta property="og:title" content="Where to find your web server access log">
+<meta property="og:description" content="Where Nginx, Apache, IIS, Caddy, Docker, cPanel and AWS keep the access log, how to ask the server itself, and how to copy the file to your computer.">
+<meta property="og:url" content="https://talon-investigator.me/guides/where-to-find-access-logs">
+<meta property="og:image" content="https://talon-investigator.me/static/img/share.png?v=2">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">[{"@context":"https://schema.org","@type":"TechArticle","headline":"Where to find your web server access log","description":"Where Nginx, Apache, IIS, Caddy, Docker, cPanel and AWS keep the access log, how to ask the server itself, and how to copy the file to your computer.","url":"https://talon-investigator.me/guides/where-to-find-access-logs","datePublished":"2026-12-24","dateModified":"2026-12-24","inLanguage":"en","image":"https://talon-investigator.me/static/img/share.png?v=2","author":{"@type":"Organization","name":"TALON INVESTIGATOR","url":"https://talon-investigator.me/"},"publisher":{"@type":"Organization","name":"TALON INVESTIGATOR","url":"https://talon-investigator.me/"}},{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Guides","item":"https://talon-investigator.me/guides"},{"@type":"ListItem","position":2,"name":"Where to find your web server access log","item":"https://talon-investigator.me/guides/where-to-find-access-logs"}]}]</script>
+<link rel="icon" href="/static/img/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/static/css/base.css?v=ink79">
+<link rel="stylesheet" href="/static/css/guide.css?v=ink79">
+<script src="/static/js/guide.js?v=ink79" defer></script>
+</head>
+<body class="guide">
+<a class="skip" href="#content">Skip to the guide</a>
+<header class="top">
+  <div class="top-in">
+    <a class="brand" href="/">
+      <img class="mark" src="/static/img/mark.svg" width="34" height="34" alt="">
+      <span>TALON INVESTIGATOR</span>
+    </a>
+    <a class="top-link" href="/guides">Guides</a>
+    <span class="top-actions">
+      <a class="btn btn-small btn-ghost" href="/login">Log in</a>
+      <a class="btn btn-small btn-primary" href="/signup">Create account</a>
+    </span>
+  </div>
+</header>
+
+<details class="menu" id="menu">
+  <summary>Guides menu</summary>
+  <nav aria-label="Guides menu">
+    <div class="side-page">
+    <p class="side-head">On this page</p>
+    <ul>
+      <li><a href="#the-usual-places">The usual places</a></li>
+      <li><a href="#ask-the-server">Ask the server</a></li>
+      <li><a href="#shared-hosting">Shared hosting</a></li>
+      <li><a href="#docker">Docker</a></li>
+      <li><a href="#cloud-load-balancers">Cloud load balancers</a></li>
+      <li><a href="#older-logs">Older logs</a></li>
+      <li><a href="#copy-it-to-your-computer">Copy it to your computer</a></li>
+    </ul>
+    </div>
+    <ul>
+      <li><a href="/guides">All guides</a></li>
+    </ul>
+    <div class="side-group">
+    <p class="side-head">Start here</p>
+    <ul>
+      <li><a href="/guides/website-attacked-check-logs">My website was attacked</a></li>
+      <li><a href="/guides/where-to-find-access-logs" aria-current="page">Where to find your logs</a></li>
+      <li><a href="/guides/how-to-read-an-access-log">How to read an access log</a></li>
+    </ul>
+    </div>
+    <div class="side-group">
+    <p class="side-head">Find an attack</p>
+    <ul>
+      <li><a href="/guides/find-sql-injection-in-access-log">Find SQL injection</a></li>
+      <li><a href="/guides/find-brute-force-in-nginx-apache-logs">Spot a brute-force attack</a></li>
+      <li><a href="/guides/find-xss-in-access-log">Find XSS attempts</a></li>
+      <li><a href="/guides/find-path-traversal-in-access-log">Find path traversal</a></li>
+      <li><a href="/guides/find-web-shell-in-access-log">Find a web shell</a></li>
+      <li><a href="/guides/find-id-enumeration-in-access-log">Find ID enumeration</a></li>
+      <li><a href="/guides/find-scanners-and-fake-bots">Find scanners and fake bots</a></li>
+    </ul>
+    </div>
+    <div class="side-group">
+    <p class="side-head">Protect your site</p>
+    <ul>
+      <li><a href="/guides/block-ip-address-nginx-apache">Block an address</a></li>
+      <li><a href="/guides/block-attacks-with-fail2ban">Block with fail2ban</a></li>
+      <li><a href="/guides/real-visitor-address-behind-proxy">Real address behind a proxy</a></li>
+      <li><a href="/guides/make-access-log-more-useful">Make your log more useful</a></li>
+    </ul>
+    </div>
+    <div class="side-group">
+    <p class="side-head">Use TALON INVESTIGATOR</p>
+    <ul>
+      <li><a href="/guides/your-first-investigation">Your first investigation</a></li>
+      <li><a href="/guides/read-the-report">Read the report</a></li>
+      <li><a href="/guides/supported-log-formats">Supported log formats</a></li>
+      <li><a href="/guides/what-talon-can-miss">What it can miss</a></li>
+    </ul>
+    </div>
+    <div class="side-group">
+    <p class="side-head">Reference</p>
+    <ul>
+      <li><a href="/guides/attack-signs-cheat-sheet">Attack signs cheat sheet</a></li>
+      <li><a href="/guides/glossary">Glossary</a></li>
+    </ul>
+    </div>
+  </nav>
+</details>
+
+<div class="shell">
+  <aside class="side">
+    <nav aria-label="Guides">
+    <ul>
+      <li><a href="/guides">All guides</a></li>
+    </ul>
+    <div class="side-group">
+    <p class="side-head">Start here</p>
+    <ul>
+      <li><a href="/guides/website-attacked-check-logs">My website was attacked</a></li>
+      <li><a href="/guides/where-to-find-access-logs" aria-current="page">Where to find your logs</a></li>
+      <li><a href="/guides/how-to-read-an-access-log">How to read an access log</a></li>
+    </ul>
+    </div>
+    <div class="side-group">
+    <p class="side-head">Find an attack</p>
+    <ul>
+      <li><a href="/guides/find-sql-injection-in-access-log">Find SQL injection</a></li>
+      <li><a href="/guides/find-brute-force-in-nginx-apache-logs">Spot a brute-force attack</a></li>
+      <li><a href="/guides/find-xss-in-access-log">Find XSS attempts</a></li>
+      <li><a href="/guides/find-path-traversal-in-access-log">Find path traversal</a></li>
+      <li><a href="/guides/find-web-shell-in-access-log">Find a web shell</a></li>
+      <li><a href="/guides/find-id-enumeration-in-access-log">Find ID enumeration</a></li>
+      <li><a href="/guides/find-scanners-and-fake-bots">Find scanners and fake bots</a></li>
+    </ul>
+    </div>
+    <div class="side-group">
+    <p class="side-head">Protect your site</p>
+    <ul>
+      <li><a href="/guides/block-ip-address-nginx-apache">Block an address</a></li>
+      <li><a href="/guides/block-attacks-with-fail2ban">Block with fail2ban</a></li>
+      <li><a href="/guides/real-visitor-address-behind-proxy">Real address behind a proxy</a></li>
+      <li><a href="/guides/make-access-log-more-useful">Make your log more useful</a></li>
+    </ul>
+    </div>
+    <div class="side-group">
+    <p class="side-head">Use TALON INVESTIGATOR</p>
+    <ul>
+      <li><a href="/guides/your-first-investigation">Your first investigation</a></li>
+      <li><a href="/guides/read-the-report">Read the report</a></li>
+      <li><a href="/guides/supported-log-formats">Supported log formats</a></li>
+      <li><a href="/guides/what-talon-can-miss">What it can miss</a></li>
+    </ul>
+    </div>
+    <div class="side-group">
+    <p class="side-head">Reference</p>
+    <ul>
+      <li><a href="/guides/attack-signs-cheat-sheet">Attack signs cheat sheet</a></li>
+      <li><a href="/guides/glossary">Glossary</a></li>
+    </ul>
+    </div>
+    </nav>
+  </aside>
+
+  <main id="content" tabindex="-1">
+<p class="crumb"><a href="/guides">Guides</a><span aria-hidden="true">/</span>Start here</p>
+<h1>Where to find your web server access log</h1>
+<p class="updated">Last updated 24 December 2026</p>
+<p>The access log is a text file with one line for every request your site answered. Every web server can write one, but each keeps it in its own place.</p>
+
+<h2 id="the-usual-places">The usual places</h2>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Log locations"><table>
+<thead><tr><th scope="col">Server</th><th scope="col">Access log</th></tr></thead>
+<tbody>
+<tr><td>Nginx</td><td><code>/var/log/nginx/access.log</code></td></tr>
+<tr><td>Apache on Debian, Ubuntu</td><td><code>/var/log/apache2/access.log</code></td></tr>
+<tr><td>Apache on Red Hat, Rocky, Fedora</td><td><code>/var/log/httpd/access_log</code></td></tr>
+<tr><td>IIS on Windows</td><td><code>C:\inetpub\logs\LogFiles\W3SVC1\</code></td></tr>
+<tr><td>Caddy</td><td>Off until you add <code>log</code> to the site</td></tr>
+<tr><td>Docker</td><td><code>docker logs</code>, see below</td></tr>
+</tbody></table></div>
+
+<h2 id="ask-the-server">Ask the server</h2>
+<p>If the file is not there, the configuration says where it is. For Nginx:</p>
+<pre class="code" tabindex="0" aria-label="Example to copy"><code>sudo nginx -T 2&gt;/dev/null | grep access_log</code></pre>
+<p>For Apache:</p>
+<pre class="code" tabindex="0" aria-label="Example to copy"><code>sudo grep -RiE "CustomLog|TransferLog" /etc/apache2 /etc/httpd 2&gt;/dev/null</code></pre>
+<p>One server can hold many sites, and each may have its own log. Take the one that belongs to the site you are checking. If you see <code>access_log off</code>, nothing is being written: turn it on today, because you cannot recover what was never logged.</p>
+
+<h2 id="shared-hosting">Shared hosting</h2>
+<p>In cPanel, open <strong>Metrics</strong>, then <strong>Raw Access</strong>, and download the file for your domain. Turn on the option that keeps the logs of past months. In other panels look for "Access logs" or "Raw logs". If you cannot find it, ask your host for "the raw access log of my domain".</p>
+
+<h2 id="docker">Docker</h2>
+<p>The official Nginx and Apache images send the log to the container's output instead of a file. This saves it, and leaves out the error messages:</p>
+<pre class="code" tabindex="0" aria-label="Example to copy"><code>docker logs my-nginx &gt; access.log 2&gt;/dev/null</code></pre>
+<p>The output is gone when the container is removed, so copy it before you update or recreate the container.</p>
+
+<h2 id="cloud-load-balancers">Cloud load balancers</h2>
+<p>On AWS, the access log of an Application Load Balancer is off by default. Turn it on in the attributes of the load balancer and it is written to an S3 bucket. The requests from before that moment are not recorded.</p>
+
+<h2 id="older-logs">Older logs</h2>
+<p>Servers close the file every day or week and start a new one, a job called rotation. The older ones sit next to it, with names such as <code>access.log.1</code> and <code>access.log.2.gz</code>. Join them into one file:</p>
+<pre class="code" tabindex="0" aria-label="Example to copy"><code>sudo zcat -f /var/log/nginx/access.log* &gt; ~/all.log</code></pre>
+<p>If you get "permission denied" or "no such file", your user may not read that folder. Run <code>sudo -s</code> first, then the command without <code>sudo</code>.</p>
+
+<h2 id="copy-it-to-your-computer">Copy it to your computer</h2>
+<pre class="code" tabindex="0" aria-label="Example to copy"><code>scp you@your-server:~/all.log .</code></pre>
+<p>A log holds the addresses of your visitors, which is personal data. Keep the copy private, and delete it when you are done.</p>
+
+<aside class="guide-try" aria-labelledby="try">
+<h2 id="try">Let TALON INVESTIGATOR read it for you</h2>
+<p>Upload the log, and see who attacked, what they tried and which requests prove it. The free plan takes logs up to 10 MB.</p>
+<a class="btn btn-primary" href="/signup">Try it free</a>
+</aside>
+
+<nav class="pager" aria-label="Previous and next guide">
+<a class="prev" href="/guides/website-attacked-check-logs"><small>Previous</small>My website was attacked</a>
+<a class="next" href="/guides/how-to-read-an-access-log"><small>Next</small>How to read an access log</a>
+</nav>
+
+<footer class="guide-foot"><a href="/">Home</a><a href="/privacy">Privacy Policy</a><a href="/terms">Terms of Use</a><span>© 2026 TALON INVESTIGATOR</span></footer>
+  </main>
+
+  <aside class="toc">
+    <nav aria-label="On this page">
+    <p class="side-head">On this page</p>
+    <ul>
+      <li><a href="#the-usual-places">The usual places</a></li>
+      <li><a href="#ask-the-server">Ask the server</a></li>
+      <li><a href="#shared-hosting">Shared hosting</a></li>
+      <li><a href="#docker">Docker</a></li>
+      <li><a href="#cloud-load-balancers">Cloud load balancers</a></li>
+      <li><a href="#older-logs">Older logs</a></li>
+      <li><a href="#copy-it-to-your-computer">Copy it to your computer</a></li>
+    </ul>
+    </nav>
+  </aside>
+</div>
+</body>
+</html>

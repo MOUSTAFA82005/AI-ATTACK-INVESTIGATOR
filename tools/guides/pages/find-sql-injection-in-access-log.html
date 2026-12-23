@@ -1,0 +1,74 @@
+title: How to find SQL injection in an access log
+short: Find SQL injection
+group: Find an attack
+card: Somebody is talking to your database.
+description: Find SQL injection attempts in an Nginx or Apache access log: what they look like, grep commands to copy, and how to tell whether one worked.
+---
+<p>SQL injection means a visitor puts pieces of a database query into a web address or a form, hoping your site will run them. When they use the address, the attempt is written in your access log. Here is how to find it.</p>
+
+<h2>Before you start</h2>
+<p>First <a href="/guides/where-to-find-access-logs">find your log</a>. The commands run on Linux, on macOS, and in WSL on Windows. They expect the default <em>combined</em> log format of Nginx and Apache, where the address is the first field. The addresses and lines on this page are made up.</p>
+{{note}}
+
+<h2>1. Know what it looks like</h2>
+<p>These are the usual steps of one attack, in order:</p>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Signs of SQL injection"><table>
+  <thead><tr><th scope="col">In the log</th><th scope="col">What the attacker is doing</th></tr></thead>
+  <tbody>
+    <tr><td><code>?id=12%27</code></td><td>Adds a quote (<code>%27</code> is <code>'</code>) to see if the page breaks</td></tr>
+    <tr><td><code>?id=12+AND+1=1</code>, then <code>1=2</code></td><td>Compares a true and a false condition</td></tr>
+    <tr><td><code>?id=12+ORDER+BY+5--</code></td><td>Counts the columns of the query</td></tr>
+    <tr><td><code>UNION SELECT</code></td><td>Adds their own data to the page</td></tr>
+    <tr><td><code>information_schema</code></td><td>Asks for the names of your tables</td></tr>
+    <tr><td><code>SLEEP(5)</code>, <code>WAITFOR DELAY</code></td><td>Makes the database wait, to get an answer from the timing</td></tr>
+  </tbody>
+</table></div>
+<p>In a log, a space is written as <code>+</code> or <code>%20</code>, and attackers often mix upper and lower case or put <code>/**/</code> between words to get past simple filters.</p>
+
+<h2>2. Search for the clear signs</h2>
+<p>These words almost never appear in normal traffic:</p>
+```run
+grep -iE "union.{1,20}select|information_schema|(sleep|benchmark)(\(|%28)|waitfor" access.log
+```
+<p>Then the true and false tests:</p>
+```run
+grep -iE "(\+|%20)(and|or)(\+|%20)[0-9]+(=|%3D)[0-9]+" access.log
+```
+<p>And quotes inside a parameter:</p>
+```run
+grep -E "\?[^ ]*(%27|')" access.log
+```
+<p>The last one also finds innocent visitors, such as somebody searching for <code>o%27reilly</code>. One quote alone is not an attack. A quote followed by the other signs, from the same address, is.</p>
+
+<h2>3. Follow the visitor</h2>
+<p>Take the address you found and read everything it did, in order. This prints the time, the page, the status code and the size of the answer:</p>
+```show
+grep -F '203.0.113.45 ' access.log | awk '{print $4, $7, $9, $10}'
+```
+
+<h2>4. Did it work?</h2>
+<p>A status of <code>200</code> only means the page was served. It does not prove the attack worked. Look at how the answers change:</p>
+<ul>
+  <li><strong>The quote gives <code>500</code>.</strong> The input reached the database and broke the query. The page is probably vulnerable.</li>
+  <li><strong><code>1=1</code> looks normal and <code>1=2</code> is smaller.</strong> In the example, 5120 bytes against 1893. The database is answering the attacker's questions.</li>
+  <li><strong>The answer suddenly grows.</strong> The same page went from 5120 to 48210 bytes on the request that asked for <code>email,password</code>. Treat that data as stolen until you can show it was not.</li>
+  <li><strong>Every attempt gives <code>403</code>, <code>404</code> or the usual page at its usual size.</strong> This is a good sign, but test the page yourself to be sure.</li>
+</ul>
+
+<h2>What the access log cannot show</h2>
+<ul>
+  <li><strong>Forms.</strong> The content of a POST request is not in a normal access log, so an injection through a login or contact form shows only as <code>POST /login</code>.</li>
+  <li><strong>Time.</strong> The default format does not record how long a request took. To see <code>SLEEP</code> attacks work, <a href="/guides/make-access-log-more-useful">add the time to your log format</a>.</li>
+  <li><strong>Hidden wording.</strong> An attacker can encode the words in ways a simple search misses. No match does not mean no attack.</li>
+</ul>
+
+<h2>5. Fix it</h2>
+<p>Blocking the address only stops that visitor for now. The real fix is in the code: use prepared statements, so that input can never become part of the query.</p>
+```code
+# Open to injection
+db.execute("SELECT * FROM products WHERE id = " + product_id)
+
+# Safe
+db.execute("SELECT * FROM products WHERE id = ?", (product_id,))
+```
+<p>If data may have been taken, change the database password and make your users set new passwords. The OWASP <a href="https://cheatsheetseries.owasp.org/cheatsheets/SQL_Injection_Prevention_Cheat_Sheet.html" rel="noopener noreferrer">SQL injection prevention guide</a> has examples for most languages.</p>

@@ -1,0 +1,73 @@
+title: How to spot a brute-force attack in Nginx and Apache logs
+short: Spot a brute-force attack
+group: Find an attack
+card: Password guessing, and whether one worked.
+description: Find password guessing in an Nginx or Apache access log: count login attempts per address, see whether one got in, and slow the next one down.
+---
+<p>A brute-force attack is somebody trying password after password on your login page until one works. In an access log it looks like one thing repeated: many POST requests to the login address, nearly all refused.</p>
+
+<h2>Before you start</h2>
+<p>First <a href="/guides/where-to-find-access-logs">find your log</a>. The commands run on Linux, on macOS, and in WSL on Windows. They expect the default <em>combined</em> log format of Nginx and Apache, where the address is the first field. The addresses and lines on this page are made up.</p>
+{{note}}
+<p>Replace <code>login</code> in the commands with your own login address. For WordPress it is <code>wp-login</code>, and it is worth checking <code>xmlrpc</code> too.</p>
+
+<h2>1. Count the attempts per address</h2>
+```show
+awk '$6 == "\"POST" && $7 ~ /login/ {print $1, $9}' access.log | sort | uniq -c | sort -rn | head -n 5
+```
+<p>The columns are the count, the address and the status code. A person who forgot their password fails a few times. 180 refused logins from one address is not a person.</p>
+
+<h2>2. Learn what "refused" looks like on your site</h2>
+<p>Sites answer a wrong password in different ways, so try one wrong and one right login yourself and look at the two lines in the log.</p>
+<ul>
+  <li>Many apps answer <code>401</code> or <code>403</code> for a wrong password and <code>302</code> or <code>200</code> for a right one.</li>
+  <li>WordPress answers <code>200</code> for a <em>wrong</em> password, because it shows the form again, and <code>302</code> for a right one.</li>
+  <li>If both give the same code, compare the size of the answer, which is the tenth field.</li>
+</ul>
+
+<h2>3. Look at the speed</h2>
+<p>This counts the login attempts per address per minute:</p>
+```show
+awk '$6 == "\"POST" && $7 ~ /login/ {print $1, substr($4, 2, 17)}' access.log | sort | uniq -c | sort -rn | head -n 3
+```
+<p>Thirty attempts every minute, at a steady pace, is a program. A slow attack, with one try every few minutes, will not stand out here, so check the totals over a whole day as well.</p>
+
+<h2>4. Did one get in?</h2>
+<p>This is the question that matters. Count the answers that address got from the login page:</p>
+```show
+awk '$1 == "198.51.100.23" && $7 ~ /login/ {print $9}' access.log | sort | uniq -c
+```
+<p>One answer is different. See what happened around it:</p>
+```show
+grep -F '198.51.100.23 ' access.log | tail -n 3
+```
+<p>After 180 refusals, the login gave <code>302</code> and the next request opened <code>/account</code>. That account has to be treated as taken over. The access log does not say which one it was, so look for the same time in your application's own login log.</p>
+
+<h2>5. Check for many addresses</h2>
+<p>Attackers also spread the attempts over many addresses, so that each one stays low. Count all the refused logins per hour, whoever sent them:</p>
+```show
+awk '$6 == "\"POST" && $7 ~ /login/ && $9 == 401 {print substr($4, 2, 14)}' access.log | sort | uniq -c
+```
+<p>Compare it with a normal day. A jump with no single address behind it is a spread-out attack.</p>
+<p><strong>All your visitors have the same address?</strong> Then the site is behind a proxy or a service such as Cloudflare, and the log holds the proxy's address. First <a href="/guides/real-visitor-address-behind-proxy">get the real address into the log</a>, and do not block that address: you would block everybody.</p>
+
+<h2>6. Slow the next one down</h2>
+<p>In Nginx you can limit how often one address may use the login page:</p>
+```code
+# In the http block: at most 5 login requests a minute from one address
+limit_req_zone $binary_remote_addr zone=login:10m rate=5r/m;
+
+# In the server block
+location = /login {
+limit_req zone=login burst=5 nodelay;
+limit_req_status 429;
+proxy_pass http://127.0.0.1:8000;   # your application
+}
+```
+<p>People in one office can share an address, so do not set the limit too low. To block an address by itself after too many tries, use <a href="/guides/block-attacks-with-fail2ban">fail2ban</a>. Then, in the application:</p>
+<ul>
+  <li>Set a new password on the account that was entered, and end its open sessions.</li>
+  <li>Turn on two-step sign-in, first for administrators.</li>
+  <li>Refuse passwords that are known to have leaked.</li>
+</ul>
+<p>More in the OWASP <a href="https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html" rel="noopener noreferrer">authentication guide</a> and the <a href="https://nginx.org/en/docs/http/ngx_http_limit_req_module.html" rel="noopener noreferrer">Nginx rate limit manual</a>.</p>

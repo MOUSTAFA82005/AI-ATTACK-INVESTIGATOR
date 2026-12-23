@@ -1,0 +1,65 @@
+title: How to block an IP address in Nginx, Apache and the firewall
+short: Block an address
+group: Protect your site
+card: Nginx, Apache, ufw and iptables.
+description: Block one address or a whole range in Nginx, Apache, ufw or iptables, check that it works, and avoid locking out yourself or your real visitors.
+---
+<p>Blocking an address stops one visitor now. It does not close the hole they used, and most attackers can change address in minutes. Use it to win time while you fix the cause.</p>
+
+<h2>Before you block</h2>
+<ul>
+<li><strong>Is it your proxy?</strong> If all visitors share one address, blocking it takes your whole site offline. See <a href="/guides/real-visitor-address-behind-proxy">the real address behind a proxy</a>.</li>
+<li><strong>Is it you?</strong> Check your own address first, and keep a second way into the server open.</li>
+<li><strong>Is it shared?</strong> Offices, universities and mobile networks put many people behind one address. A block for a few hours is often enough.</li>
+</ul>
+
+<h2>Nginx</h2>
+<p>Put the lines in the <code>server</code> block, or in <code>http</code> for every site:</p>
+```code
+deny 203.0.113.45;        # one address
+deny 198.51.100.0/24;     # a range: 198.51.100.0 to 198.51.100.255
+```
+<p>Test the configuration before you load it. If the test fails, nothing changes:</p>
+```code
+sudo nginx -t && sudo systemctl reload nginx
+```
+
+<h2>Apache 2.4</h2>
+<p>In the site's configuration, or in <code>.htaccess</code> without the <code>Location</code> lines:</p>
+```code
+<Location "/">
+    <RequireAll>
+        Require all granted
+        Require not ip 203.0.113.45
+        Require not ip 198.51.100.0/24
+    </RequireAll>
+</Location>
+```
+```code
+sudo apachectl configtest && sudo systemctl reload apache2
+```
+<p>On Red Hat systems the service is called <code>httpd</code>.</p>
+
+<h2>The firewall</h2>
+<p>A firewall stops the address before it reaches the web server, for every service on the machine. With ufw, on Ubuntu:</p>
+```code
+sudo ufw insert 1 deny from 203.0.113.45
+```
+<p>The <code>insert 1</code> matters. Rules are read from the top, and a deny placed after "allow port 443" never gets its turn. With iptables:</p>
+```code
+sudo iptables -I INPUT -s 203.0.113.45 -j DROP
+```
+<p>This rule is gone after a restart unless you save it.</p>
+<p><strong>Docker:</strong> ports that Docker publishes do not pass through these rules. Block in Nginx or Apache instead, or use the <code>DOCKER-USER</code> chain.</p>
+
+<h2>Behind Cloudflare or a load balancer</h2>
+<p>The firewall sees only the proxy, so block at the proxy itself: in Cloudflare, under the security rules of your site. The Nginx and Apache rules also work, once the server knows the real address.</p>
+
+<h2>Check that it works</h2>
+<p>Watch the log. Blocked requests get <code>403</code> from Nginx and Apache, and do not appear at all when the firewall stops them:</p>
+```code
+sudo tail -f /var/log/nginx/access.log | grep -F '203.0.113.45 '
+```
+
+<h2>Take it off again</h2>
+<p>Write down the date and the reason next to each block, and go through the list every month or so. Addresses change hands, and an old block mostly hits people who did nothing.</p>

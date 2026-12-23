@@ -1,0 +1,264 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0e0f12">
+<title>How to find SQL injection in an access log · TALON INVESTIGATOR</title>
+<meta name="description" content="Find SQL injection attempts in an Nginx or Apache access log: what they look like, grep commands to copy, and how to tell whether one worked.">
+<link rel="canonical" href="https://talon-investigator.me/guides/find-sql-injection-in-access-log">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="TALON INVESTIGATOR">
+<meta property="og:title" content="How to find SQL injection in an access log">
+<meta property="og:description" content="Find SQL injection attempts in an Nginx or Apache access log: what they look like, grep commands to copy, and how to tell whether one worked.">
+<meta property="og:url" content="https://talon-investigator.me/guides/find-sql-injection-in-access-log">
+<meta property="og:image" content="https://talon-investigator.me/static/img/share.png?v=2">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">[{"@context":"https://schema.org","@type":"TechArticle","headline":"How to find SQL injection in an access log","description":"Find SQL injection attempts in an Nginx or Apache access log: what they look like, grep commands to copy, and how to tell whether one worked.","url":"https://talon-investigator.me/guides/find-sql-injection-in-access-log","datePublished":"2026-12-24","dateModified":"2026-12-24","inLanguage":"en","image":"https://talon-investigator.me/static/img/share.png?v=2","author":{"@type":"Organization","name":"TALON INVESTIGATOR","url":"https://talon-investigator.me/"},"publisher":{"@type":"Organization","name":"TALON INVESTIGATOR","url":"https://talon-investigator.me/"}},{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Guides","item":"https://talon-investigator.me/guides"},{"@type":"ListItem","position":2,"name":"How to find SQL injection in an access log","item":"https://talon-investigator.me/guides/find-sql-injection-in-access-log"}]}]</script>
+<link rel="icon" href="/static/img/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/static/css/base.css?v=ink79">
+<link rel="stylesheet" href="/static/css/guide.css?v=ink79">
+<script src="/static/js/guide.js?v=ink79" defer></script>
+</head>
+<body class="guide">
+<a class="skip" href="#content">Skip to the guide</a>
+<header class="top">
+  <div class="top-in">
+    <a class="brand" href="/">
+      <img class="mark" src="/static/img/mark.svg" width="34" height="34" alt="">
+      <span>TALON INVESTIGATOR</span>
+    </a>
+    <a class="top-link" href="/guides">Guides</a>
+    <span class="top-actions">
+      <a class="btn btn-small btn-ghost" href="/login">Log in</a>
+      <a class="btn btn-small btn-primary" href="/signup">Create account</a>
+    </span>
+  </div>
+</header>
+
+<details class="menu" id="menu">
+  <summary>Guides menu</summary>
+  <nav aria-label="Guides menu">
+    <div class="side-page">
+    <p class="side-head">On this page</p>
+    <ul>
+      <li><a href="#before-you-start">Before you start</a></li>
+      <li><a href="#know-what-it-looks-like">1. Know what it looks like</a></li>
+      <li><a href="#search-for-the-clear-signs">2. Search for the clear signs</a></li>
+      <li><a href="#follow-the-visitor">3. Follow the visitor</a></li>
+      <li><a href="#did-it-work">4. Did it work?</a></li>
+      <li><a href="#what-the-access-log-cannot-show">What the access log cannot show</a></li>
+      <li><a href="#fix-it">5. Fix it</a></li>
+    </ul>
+    </div>
+    <ul>
+      <li><a href="/guides">All guides</a></li>
+    </ul>
+    <div class="side-group">
+    <p class="side-head">Start here</p>
+    <ul>
+      <li><a href="/guides/website-attacked-check-logs">My website was attacked</a></li>
+      <li><a href="/guides/where-to-find-access-logs">Where to find your logs</a></li>
+      <li><a href="/guides/how-to-read-an-access-log">How to read an access log</a></li>
+    </ul>
+    </div>
+    <div class="side-group">
+    <p class="side-head">Find an attack</p>
+    <ul>
+      <li><a href="/guides/find-sql-injection-in-access-log" aria-current="page">Find SQL injection</a></li>
+      <li><a href="/guides/find-brute-force-in-nginx-apache-logs">Spot a brute-force attack</a></li>
+      <li><a href="/guides/find-xss-in-access-log">Find XSS attempts</a></li>
+      <li><a href="/guides/find-path-traversal-in-access-log">Find path traversal</a></li>
+      <li><a href="/guides/find-web-shell-in-access-log">Find a web shell</a></li>
+      <li><a href="/guides/find-id-enumeration-in-access-log">Find ID enumeration</a></li>
+      <li><a href="/guides/find-scanners-and-fake-bots">Find scanners and fake bots</a></li>
+    </ul>
+    </div>
+    <div class="side-group">
+    <p class="side-head">Protect your site</p>
+    <ul>
+      <li><a href="/guides/block-ip-address-nginx-apache">Block an address</a></li>
+      <li><a href="/guides/block-attacks-with-fail2ban">Block with fail2ban</a></li>
+      <li><a href="/guides/real-visitor-address-behind-proxy">Real address behind a proxy</a></li>
+      <li><a href="/guides/make-access-log-more-useful">Make your log more useful</a></li>
+    </ul>
+    </div>
+    <div class="side-group">
+    <p class="side-head">Use TALON INVESTIGATOR</p>
+    <ul>
+      <li><a href="/guides/your-first-investigation">Your first investigation</a></li>
+      <li><a href="/guides/read-the-report">Read the report</a></li>
+      <li><a href="/guides/supported-log-formats">Supported log formats</a></li>
+      <li><a href="/guides/what-talon-can-miss">What it can miss</a></li>
+    </ul>
+    </div>
+    <div class="side-group">
+    <p class="side-head">Reference</p>
+    <ul>
+      <li><a href="/guides/attack-signs-cheat-sheet">Attack signs cheat sheet</a></li>
+      <li><a href="/guides/glossary">Glossary</a></li>
+    </ul>
+    </div>
+  </nav>
+</details>
+
+<div class="shell">
+  <aside class="side">
+    <nav aria-label="Guides">
+    <ul>
+      <li><a href="/guides">All guides</a></li>
+    </ul>
+    <div class="side-group">
+    <p class="side-head">Start here</p>
+    <ul>
+      <li><a href="/guides/website-attacked-check-logs">My website was attacked</a></li>
+      <li><a href="/guides/where-to-find-access-logs">Where to find your logs</a></li>
+      <li><a href="/guides/how-to-read-an-access-log">How to read an access log</a></li>
+    </ul>
+    </div>
+    <div class="side-group">
+    <p class="side-head">Find an attack</p>
+    <ul>
+      <li><a href="/guides/find-sql-injection-in-access-log" aria-current="page">Find SQL injection</a></li>
+      <li><a href="/guides/find-brute-force-in-nginx-apache-logs">Spot a brute-force attack</a></li>
+      <li><a href="/guides/find-xss-in-access-log">Find XSS attempts</a></li>
+      <li><a href="/guides/find-path-traversal-in-access-log">Find path traversal</a></li>
+      <li><a href="/guides/find-web-shell-in-access-log">Find a web shell</a></li>
+      <li><a href="/guides/find-id-enumeration-in-access-log">Find ID enumeration</a></li>
+      <li><a href="/guides/find-scanners-and-fake-bots">Find scanners and fake bots</a></li>
+    </ul>
+    </div>
+    <div class="side-group">
+    <p class="side-head">Protect your site</p>
+    <ul>
+      <li><a href="/guides/block-ip-address-nginx-apache">Block an address</a></li>
+      <li><a href="/guides/block-attacks-with-fail2ban">Block with fail2ban</a></li>
+      <li><a href="/guides/real-visitor-address-behind-proxy">Real address behind a proxy</a></li>
+      <li><a href="/guides/make-access-log-more-useful">Make your log more useful</a></li>
+    </ul>
+    </div>
+    <div class="side-group">
+    <p class="side-head">Use TALON INVESTIGATOR</p>
+    <ul>
+      <li><a href="/guides/your-first-investigation">Your first investigation</a></li>
+      <li><a href="/guides/read-the-report">Read the report</a></li>
+      <li><a href="/guides/supported-log-formats">Supported log formats</a></li>
+      <li><a href="/guides/what-talon-can-miss">What it can miss</a></li>
+    </ul>
+    </div>
+    <div class="side-group">
+    <p class="side-head">Reference</p>
+    <ul>
+      <li><a href="/guides/attack-signs-cheat-sheet">Attack signs cheat sheet</a></li>
+      <li><a href="/guides/glossary">Glossary</a></li>
+    </ul>
+    </div>
+    </nav>
+  </aside>
+
+  <main id="content" tabindex="-1">
+<p class="crumb"><a href="/guides">Guides</a><span aria-hidden="true">/</span>Find an attack</p>
+<h1>How to find SQL injection in an access log</h1>
+<p class="updated">Last updated 24 December 2026</p>
+<p>SQL injection means a visitor puts pieces of a database query into a web address or a form, hoping your site will run them. When they use the address, the attempt is written in your access log. Here is how to find it.</p>
+
+<h2 id="before-you-start">Before you start</h2>
+<p>First <a href="/guides/where-to-find-access-logs">find your log</a>. The commands run on Linux, on macOS, and in WSL on Windows. They expect the default <em>combined</em> log format of Nginx and Apache, where the address is the first field. The addresses and lines on this page are made up.</p>
+<p class="note">The commands run on Linux, macOS and WSL, and expect the usual <em>combined</em> log format. The addresses and lines shown are made up.</p>
+
+<h2 id="know-what-it-looks-like">1. Know what it looks like</h2>
+<p>These are the usual steps of one attack, in order:</p>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Signs of SQL injection"><table>
+  <thead><tr><th scope="col">In the log</th><th scope="col">What the attacker is doing</th></tr></thead>
+  <tbody>
+    <tr><td><code>?id=12%27</code></td><td>Adds a quote (<code>%27</code> is <code>'</code>) to see if the page breaks</td></tr>
+    <tr><td><code>?id=12+AND+1=1</code>, then <code>1=2</code></td><td>Compares a true and a false condition</td></tr>
+    <tr><td><code>?id=12+ORDER+BY+5--</code></td><td>Counts the columns of the query</td></tr>
+    <tr><td><code>UNION SELECT</code></td><td>Adds their own data to the page</td></tr>
+    <tr><td><code>information_schema</code></td><td>Asks for the names of your tables</td></tr>
+    <tr><td><code>SLEEP(5)</code>, <code>WAITFOR DELAY</code></td><td>Makes the database wait, to get an answer from the timing</td></tr>
+  </tbody>
+</table></div>
+<p>In a log, a space is written as <code>+</code> or <code>%20</code>, and attackers often mix upper and lower case or put <code>/**/</code> between words to get past simple filters.</p>
+
+<h2 id="search-for-the-clear-signs">2. Search for the clear signs</h2>
+<p>These words almost never appear in normal traffic:</p>
+<pre class="cmd" tabindex="0" aria-label="Command"><code>grep -iE "union.{1,20}select|information_schema|(sleep|benchmark)(\(|%28)|waitfor" access.log</code></pre>
+<p>Then the true and false tests:</p>
+<pre class="cmd" tabindex="0" aria-label="Command"><code>grep -iE "(\+|%20)(and|or)(\+|%20)[0-9]+(=|%3D)[0-9]+" access.log</code></pre>
+<p>And quotes inside a parameter:</p>
+<pre class="cmd" tabindex="0" aria-label="Command"><code>grep -E "\?[^ ]*(%27|')" access.log</code></pre>
+<p>The last one also finds innocent visitors, such as somebody searching for <code>o%27reilly</code>. One quote alone is not an attack. A quote followed by the other signs, from the same address, is.</p>
+
+<h2 id="follow-the-visitor">3. Follow the visitor</h2>
+<p>Take the address you found and read everything it did, in order. This prints the time, the page, the status code and the size of the answer:</p>
+<pre class="cmd" tabindex="0" aria-label="Command"><code>grep -F '203.0.113.45 ' access.log | awk '{print $4, $7, $9, $10}'</code></pre>
+<pre class="out" tabindex="0" aria-label="Example output"><code>[14/Dec/2026:09:32:10 /products?id=12 200 5120
+[14/Dec/2026:09:32:31 /products?id=12%27 500 612
+[14/Dec/2026:09:32:52 /products?id=12+AND+1=1 200 5120
+[14/Dec/2026:09:33:13 /products?id=12+AND+1=2 200 1893
+[14/Dec/2026:09:33:34 /products?id=12+ORDER+BY+5-- 200 5120
+[14/Dec/2026:09:33:55 /products?id=12+ORDER+BY+6-- 500 612
+[14/Dec/2026:09:34:16 /products?id=-1+UNION+SELECT+1,2,3,4,5-- 200 1964
+[14/Dec/2026:09:34:37 /products?id=-1%20UNION%20SELECT%201,table_name,3,4,5%20FROM%20information_schema.tables-- 200 18422
+[14/Dec/2026:09:34:58 /products?id=-1/**/UnIoN/**/SeLeCt/**/1,email,password,4,5/**/FROM/**/users-- 200 48210
+[14/Dec/2026:09:35:19 /products?id=12+AND+SLEEP(5)-- 200 5120</code></pre>
+
+<h2 id="did-it-work">4. Did it work?</h2>
+<p>A status of <code>200</code> only means the page was served. It does not prove the attack worked. Look at how the answers change:</p>
+<ul>
+  <li><strong>The quote gives <code>500</code>.</strong> The input reached the database and broke the query. The page is probably vulnerable.</li>
+  <li><strong><code>1=1</code> looks normal and <code>1=2</code> is smaller.</strong> In the example, 5120 bytes against 1893. The database is answering the attacker's questions.</li>
+  <li><strong>The answer suddenly grows.</strong> The same page went from 5120 to 48210 bytes on the request that asked for <code>email,password</code>. Treat that data as stolen until you can show it was not.</li>
+  <li><strong>Every attempt gives <code>403</code>, <code>404</code> or the usual page at its usual size.</strong> This is a good sign, but test the page yourself to be sure.</li>
+</ul>
+
+<h2 id="what-the-access-log-cannot-show">What the access log cannot show</h2>
+<ul>
+  <li><strong>Forms.</strong> The content of a POST request is not in a normal access log, so an injection through a login or contact form shows only as <code>POST /login</code>.</li>
+  <li><strong>Time.</strong> The default format does not record how long a request took. To see <code>SLEEP</code> attacks work, <a href="/guides/make-access-log-more-useful">add the time to your log format</a>.</li>
+  <li><strong>Hidden wording.</strong> An attacker can encode the words in ways a simple search misses. No match does not mean no attack.</li>
+</ul>
+
+<h2 id="fix-it">5. Fix it</h2>
+<p>Blocking the address only stops that visitor for now. The real fix is in the code: use prepared statements, so that input can never become part of the query.</p>
+<pre class="code" tabindex="0" aria-label="Example to copy"><code># Open to injection
+db.execute("SELECT * FROM products WHERE id = " + product_id)
+
+# Safe
+db.execute("SELECT * FROM products WHERE id = ?", (product_id,))</code></pre>
+<p>If data may have been taken, change the database password and make your users set new passwords. The OWASP <a href="https://cheatsheetseries.owasp.org/cheatsheets/SQL_Injection_Prevention_Cheat_Sheet.html" rel="noopener noreferrer">SQL injection prevention guide</a> has examples for most languages.</p>
+
+<aside class="guide-try" aria-labelledby="try">
+<h2 id="try">Let TALON INVESTIGATOR read it for you</h2>
+<p>Upload the log, and see who attacked, what they tried and which requests prove it. The free plan takes logs up to 10 MB.</p>
+<a class="btn btn-primary" href="/signup">Try it free</a>
+</aside>
+
+<nav class="pager" aria-label="Previous and next guide">
+<a class="prev" href="/guides/how-to-read-an-access-log"><small>Previous</small>How to read an access log</a>
+<a class="next" href="/guides/find-brute-force-in-nginx-apache-logs"><small>Next</small>Spot a brute-force attack</a>
+</nav>
+
+<footer class="guide-foot"><a href="/">Home</a><a href="/privacy">Privacy Policy</a><a href="/terms">Terms of Use</a><span>© 2026 TALON INVESTIGATOR</span></footer>
+  </main>
+
+  <aside class="toc">
+    <nav aria-label="On this page">
+    <p class="side-head">On this page</p>
+    <ul>
+      <li><a href="#before-you-start">Before you start</a></li>
+      <li><a href="#know-what-it-looks-like">1. Know what it looks like</a></li>
+      <li><a href="#search-for-the-clear-signs">2. Search for the clear signs</a></li>
+      <li><a href="#follow-the-visitor">3. Follow the visitor</a></li>
+      <li><a href="#did-it-work">4. Did it work?</a></li>
+      <li><a href="#what-the-access-log-cannot-show">What the access log cannot show</a></li>
+      <li><a href="#fix-it">5. Fix it</a></li>
+    </ul>
+    </nav>
+  </aside>
+</div>
+</body>
+</html>

@@ -1,0 +1,38 @@
+title: What TALON INVESTIGATOR can miss
+short: What it can miss
+group: Use TALON INVESTIGATOR
+card: The weak spots, said openly.
+description: The known weak spots of TALON INVESTIGATOR, said openly: what an access log cannot show, where false alarms come from, and what to check by hand.
+---
+<p>No tool finds everything, and one that says so is not telling you the truth. These are the weak spots we know about, so you can check them yourself.</p>
+
+<h2>What no access log can show</h2>
+<ul>
+<li><strong>What was typed in forms.</strong> Attacks inside a POST request are invisible unless your log records bodies.</li>
+<li><strong>Attacks that skip the website:</strong> SSH, a stolen hosting password, an infected computer.</li>
+<li><strong>Lines somebody deleted.</strong></li>
+</ul>
+
+<h2>What it can miss</h2>
+<ul>
+<li><strong>A single request.</strong> A visitor who asks once and leaves gives little to go on. On our last sealed test with real internet traffic, it caught 31% of all attackers, and about 70% of those who sent ten requests or more.</li>
+<li><strong>A quiet web shell.</strong> Once a back door is in place, using it looks almost like opening a page. In our own example log, that visitor gets only a <em>low</em> risk. Always look at the low ones too, and <a href="/guides/find-web-shell-in-access-log">search for web shells</a> by hand.</li>
+<li><strong>Slow password guessing</strong> from many addresses, a few tries from each.</li>
+</ul>
+
+<h2>Where false alarms come from</h2>
+<ul>
+<li><strong>One address for everybody.</strong> Behind a proxy, all visitors melt into one very busy "attacker". <a href="/guides/real-visitor-address-behind-proxy">Fix the log first</a>.</li>
+<li><strong>Programs that repeat themselves:</strong> monitoring, a broken app that logs in again and again, your own security scan.</li>
+<li><strong>Somebody who reads everything.</strong> A person going through a whole catalogue can look like ID enumeration.</li>
+</ul>
+
+<h2>How it was tested</h2>
+<p>Before each test, the logs were locked away and the rule for success was written down. The models then ran on them once. The <a href="/#results">results</a> stand next to a simple list of rules, run on the same data. The code and the full tables, with the weak results too, are on <a href="https://github.com/MOUSTAFA82005/AI-ATTACK-INVESTIGATOR" rel="noopener noreferrer">GitHub</a>.</p>
+
+<h2>How to work with this</h2>
+<ol>
+<li>Use the report to decide where to look, not as the last word.</li>
+<li>Open a visitor and read the requests before you block.</li>
+<li>If something is wrong with your site and the report is clean, trust the site. Go through <a href="/guides/website-attacked-check-logs">the checklist</a> by hand.</li>
+</ol>

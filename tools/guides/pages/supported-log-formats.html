@@ -1,0 +1,48 @@
+title: Log formats TALON INVESTIGATOR can read
+short: Supported log formats
+group: Use TALON INVESTIGATOR
+card: What you can upload, with examples.
+description: The log formats TALON INVESTIGATOR reads by itself: Nginx, Apache, IIS, W3C, AWS load balancers and JSON lines, with an example of each and common fixes.
+---
+<p>You do not have to choose a format. TALON INVESTIGATOR looks at the file and works it out. Lines it cannot read are skipped, and the report says how many.</p>
+
+<h2>Nginx and Apache</h2>
+<p>The <em>combined</em> format, the default in Nginx and in most Apache setups:</p>
+```code
+203.0.113.45 - - [14/Dec/2026:09:32:31 +0000] "GET /products?id=12 HTTP/1.1" 200 5120 "-" "Mozilla/5.0"
+```
+<p>Two close relatives also work: <em>common</em>, which has no referer and no browser, and Apache's <em>vhost_combined</em>, which has the site name in front.</p>
+
+<h2>IIS and other W3C logs</h2>
+<p>Keep the line that begins with <code>#Fields:</code>. It names the columns, and without it the file cannot be read.</p>
+```code
+#Fields: date time c-ip cs-method cs-uri-stem cs-uri-query sc-status sc-bytes cs(User-Agent)
+2026-12-14 09:32:31 203.0.113.45 GET /products id=12 200 5120 Mozilla/5.0
+```
+
+<h2>JSON lines</h2>
+<p>One JSON object per line, as Caddy, Traefik and Google Cloud write them, or Nginx with a JSON format:</p>
+```code
+{"time": "2026-12-14T09:32:31Z", "remote_addr": "203.0.113.45", "request_method": "GET", "request_uri": "/products?id=12", "status": 200, "body_bytes_sent": 5120}
+```
+
+<h2>AWS load balancers</h2>
+<p>Access logs of the Application and Classic Load Balancer work as they come from S3. Unpack the <code>.gz</code> files first.</p>
+
+<h2>What makes a report better</h2>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Fields and what they are for"><table>
+<thead><tr><th scope="col">If the log has</th><th scope="col">Then the report can</th></tr></thead>
+<tbody>
+<tr><td>The real address</td><td>Tell visitors apart. See <a href="/guides/real-visitor-address-behind-proxy">behind a proxy</a>.</td></tr>
+<tr><td>The browser (user agent)</td><td>Separate two people who share one address</td></tr>
+<tr><td>The time</td><td>See speed, and where one visit ends</td></tr>
+<tr><td>Request bodies</td><td>Find attacks inside forms. Read <a href="/guides/make-access-log-more-useful">the warning</a> first.</td></tr>
+</tbody></table></div>
+
+<h2>If the file is not accepted</h2>
+<ul>
+<li><strong>It ends in <code>.gz</code>:</strong> unpack it with <code>gunzip</code>.</li>
+<li><strong>It is an error log.</strong> Take <code>access.log</code>, not <code>error.log</code>.</li>
+<li><strong>It has your own fields at the end.</strong> Cut them off, as shown in <a href="/guides/make-access-log-more-useful">make your log more useful</a>.</li>
+<li><strong>It is too big.</strong> Take the part you need, as in <a href="/guides/your-first-investigation">your first investigation</a>.</li>
+</ul>

@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0e0f12">
+<title>How to find XSS attempts in an access log · TALON INVESTIGATOR</title>
+<meta name="description" content="Find cross-site scripting attempts in an access log, understand why the log cannot prove that one worked, and check the page the right way.">
+<link rel="canonical" href="https://talon-investigator.me/guides/find-xss-in-access-log">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="TALON INVESTIGATOR">
+<meta property="og:title" content="How to find XSS attempts in an access log">
+<meta property="og:description" content="Find cross-site scripting attempts in an access log, understand why the log cannot prove that one worked, and check the page the right way.">
+<meta property="og:url" content="https://talon-investigator.me/guides/find-xss-in-access-log">
+<meta property="og:image" content="https://talon-investigator.me/static/img/share.png?v=2">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">[{"@context":"https://schema.org","@type":"TechArticle","headline":"How to find XSS attempts in an access log","description":"Find cross-site scripting attempts in an access log, understand why the log cannot prove that one worked, and check the page the right way.","url":"https://talon-investigator.me/guides/find-xss-in-access-log","datePublished":"2026-12-24","dateModified":"2026-12-24","inLanguage":"en","image":"https://talon-investigator.me/static/img/share.png?v=2","author":{"@type":"Organization","name":"TALON INVESTIGATOR","url":"https://talon-investigator.me/"},"publisher":{"@type":"Organization","name":"TALON INVESTIGATOR","url":"https://talon-investigator.me/"}},{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Guides","item":"https://talon-investigator.me/guides"},{"@type":"ListItem","position":2,"name":"How to find XSS attempts in an access log","item":"https://talon-investigator.me/guides/find-xss-in-access-log"}]}]</script>
+<link rel="icon" href="/static/img/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/static/css/base.css?v=ink79">
+<link rel="stylesheet" href="/static/css/guide.css?v=ink79">
+<script src="/static/js/guide.js?v=ink79" defer></script>
+</head>
+<body class="guide">
+<a class="skip" href="#content">Skip to the guide</a>
+<header class="top">
+  <div class="top-in">
+    <a class="brand" href="/">
+      <img class="mark" src="/static/img/mark.svg" width="34" height="34" alt="">
+      <span>TALON INVESTIGATOR</span>
+    </a>
+    <a class="top-link" href="/guides">Guides</a>
+    <span class="top-actions">
+      <a class="btn btn-small btn-ghost" href="/login">Log in</a>
+      <a class="btn btn-small btn-primary" href="/signup">Create account</a>
+    </span>
+  </div>
+</header>
+
+<details class="menu" id="menu">
+  <summary>Guides menu</summary>
+  <nav aria-label="Guides menu">
+    <div class="side-page">
+    <p class="side-head">On this page</p>
+    <ul>
+      <li><a href="#what-it-looks-like">What it looks like</a></li>
+      <li><a href="#search-for-it">1. Search for it</a></li>
+      <li><a href="#read-the-steps">2. Read the steps</a></li>
+      <li><a href="#did-it-work">3. Did it work?</a></li>
+      <li><a href="#the-kind-you-will-not-see">4. The kind you will not see</a></li>
+      <li><a href="#fix-it">5. Fix it</a></li>
+    </ul>
+    </div>
+    <ul>
+      <li><a href="/guides">All guides</a></li>
+    </ul>
+    <div class="side-group">
+    <p class="side-head">Start here</p>
+    <ul>
+      <li><a href="/guides/website-attacked-check-logs">My website was attacked</a></li>
+      <li><a href="/guides/where-to-find-access-logs">Where to find your logs</a></li>
+      <li><a href="/guides/how-to-read-an-access-log">How to read an access log</a></li>
+    </ul>
+    </div>
+    <div class="side-group">
+    <p class="side-head">Find an attack</p>
+    <ul>
+      <li><a href="/guides/find-sql-injection-in-access-log">Find SQL injection</a></li>
+      <li><a href="/guides/find-brute-force-in-nginx-apache-logs">Spot a brute-force attack</a></li>
+      <li><a href="/guides/find-xss-in-access-log" aria-current="page">Find XSS attempts</a></li>
+      <li><a href="/guides/find-path-traversal-in-access-log">Find path traversal</a></li>
+      <li><a href="/guides/find-web-shell-in-access-log">Find a web shell</a></li>
+      <li><a href="/guides/find-id-enumeration-in-access-log">Find ID enumeration</a></li>
+      <li><a href="/guides/find-scanners-and-fake-bots">Find scanners and fake bots</a></li>
+    </ul>
+    </div>
+    <div class="side-group">
+    <p class="side-head">Protect your site</p>
+    <ul>
+      <li><a href="/guides/block-ip-address-nginx-apache">Block an address</a></li>
+      <li><a href="/guides/block-attacks-with-fail2ban">Block with fail2ban</a></li>
+      <li><a href="/guides/real-visitor-address-behind-proxy">Real address behind a proxy</a></li>
+      <li><a href="/guides/make-access-log-more-useful">Make your log more useful</a></li>
+    </ul>
+    </div>
+    <div class="side-group">
+    <p class="side-head">Use TALON INVESTIGATOR</p>
+    <ul>
+      <li><a href="/guides/your-first-investigation">Your first investigation</a></li>
+      <li><a href="/guides/read-the-report">Read the report</a></li>
+      <li><a href="/guides/supported-log-formats">Supported log formats</a></li>
+      <li><a href="/guides/what-talon-can-miss">What it can miss</a></li>
+    </ul>
+    </div>
+    <div class="side-group">
+    <p class="side-head">Reference</p>
+    <ul>
+      <li><a href="/guides/attack-signs-cheat-sheet">Attack signs cheat sheet</a></li>
+      <li><a href="/guides/glossary">Glossary</a></li>
+    </ul>
+    </div>
+  </nav>
+</details>
+
+<div class="shell">
+  <aside class="side">
+    <nav aria-label="Guides">
+    <ul>
+      <li><a href="/guides">All guides</a></li>
+    </ul>
+    <div class="side-group">
+    <p class="side-head">Start here</p>
+    <ul>
+      <li><a href="/guides/website-attacked-check-logs">My website was attacked</a></li>
+      <li><a href="/guides/where-to-find-access-logs">Where to find your logs</a></li>
+      <li><a href="/guides/how-to-read-an-access-log">How to read an access log</a></li>
+    </ul>
+    </div>
+    <div class="side-group">
+    <p class="side-head">Find an attack</p>
+    <ul>
+      <li><a href="/guides/find-sql-injection-in-access-log">Find SQL injection</a></li>
+      <li><a href="/guides/find-brute-force-in-nginx-apache-logs">Spot a brute-force attack</a></li>
+      <li><a href="/guides/find-xss-in-access-log" aria-current="page">Find XSS attempts</a></li>
+      <li><a href="/guides/find-path-traversal-in-access-log">Find path traversal</a></li>
+      <li><a href="/guides/find-web-shell-in-access-log">Find a web shell</a></li>
+      <li><a href="/guides/find-id-enumeration-in-access-log">Find ID enumeration</a></li>
+      <li><a href="/guides/find-scanners-and-fake-bots">Find scanners and fake bots</a></li>
+    </ul>
+    </div>
+    <div class="side-group">
+    <p class="side-head">Protect your site</p>
+    <ul>
+      <li><a href="/guides/block-ip-address-nginx-apache">Block an address</a></li>
+      <li><a href="/guides/block-attacks-with-fail2ban">Block with fail2ban</a></li>
+      <li><a href="/guides/real-visitor-address-behind-proxy">Real address behind a proxy</a></li>
+      <li><a href="/guides/make-access-log-more-useful">Make your log more useful</a></li>
+    </ul>
+    </div>
+    <div class="side-group">
+    <p class="side-head">Use TALON INVESTIGATOR</p>
+    <ul>
+      <li><a href="/guides/your-first-investigation">Your first investigation</a></li>
+      <li><a href="/guides/read-the-report">Read the report</a></li>
+      <li><a href="/guides/supported-log-formats">Supported log formats</a></li>
+      <li><a href="/guides/what-talon-can-miss">What it can miss</a></li>
+    </ul>
+    </div>
+    <div class="side-group">
+    <p class="side-head">Reference</p>
+    <ul>
+      <li><a href="/guides/attack-signs-cheat-sheet">Attack signs cheat sheet</a></li>
+      <li><a href="/guides/glossary">Glossary</a></li>
+    </ul>
+    </div>
+    </nav>
+  </aside>
+
+  <main id="content" tabindex="-1">
+<p class="crumb"><a href="/guides">Guides</a><span aria-hidden="true">/</span>Find an attack</p>
+<h1>How to find XSS attempts in an access log</h1>
+<p class="updated">Last updated 24 December 2026</p>
+<p>Cross-site scripting, or XSS, puts code into your page so that it runs in the browser of <em>another</em> visitor. The target is not your server but the people who use it: their sessions, their accounts, your administrators.</p>
+
+<h2 id="what-it-looks-like">What it looks like</h2>
+<ul>
+<li>Tags in a parameter: <code>%3Cscript%3E</code>, <code>%3Cimg</code>, <code>%3Csvg</code>. Remember that <code>%3C</code> is <code>&lt;</code>.</li>
+<li>Events: <code>onerror=</code>, <code>onload=</code>, <code>onmouseover=</code></li>
+<li><code>javascript:</code> inside a link</li>
+<li>Test words: <code>alert(1)</code>, <code>prompt(1)</code>, <code>document.cookie</code></li>
+</ul>
+
+<h2 id="search-for-it">1. Search for it</h2>
+<p class="note">The commands run on Linux, macOS and WSL, and expect the usual <em>combined</em> log format. The addresses and lines shown are made up.</p>
+<pre class="cmd" tabindex="0" aria-label="Command"><code>grep -iE "(&lt;|%3c)(script|img|svg|iframe|body)|on(error|load|mouseover|focus)(=|%3d)|javascript:|document\.cookie" access.log | awk '{print $1, $7, $9, $10}'</code></pre>
+<pre class="out" tabindex="0" aria-label="Example output"><code>203.0.113.72 /search?q=%3Cscript%3Ealert(1)%3C/script%3E 200 2315
+203.0.113.72 /search?q=%3Cimg+src=x+onerror=alert(1)%3E 200 2318
+203.0.113.72 /search?q=%3Csvg/onload=alert(document.cookie)%3E 200 2327</code></pre>
+
+<h2 id="read-the-steps">2. Read the steps</h2>
+<p>Attackers begin gently. Look at everything the address did:</p>
+<pre class="cmd" tabindex="0" aria-label="Command"><code>grep -F '203.0.113.72 ' access.log | awk '{print $7, $10}'</code></pre>
+<pre class="out" tabindex="0" aria-label="Example output"><code>/search?q=test123 2290
+/search?q=%3Cb%3Etest123%3C/b%3E 2297
+/search?q=%3Cscript%3Ealert(1)%3C/script%3E 2315
+/search?q=%3Cimg+src=x+onerror=alert(1)%3E 2318
+/search?q=%3Csvg/onload=alert(document.cookie)%3E 2327</code></pre>
+<p>First a plain word, to see where it shows up on the page. Then a harmless bold tag, to see if tags survive. Then code. When somebody goes on after the bold tag, the first test may have told them something.</p>
+
+<h2 id="did-it-work">3. Did it work?</h2>
+<p>The log cannot tell you. The code runs in a browser, not on your server, and the answer is <code>200</code> either way. So test the page. Open it with a harmless tag:</p>
+<pre class="code" tabindex="0" aria-label="Example to copy"><code>https://your-site.example/search?q=&lt;b&gt;hello&lt;/b&gt;</code></pre>
+<p>If the word is <strong>bold</strong>, the page prints what visitors send as code, and it is open to XSS. If you see the letters <code>&lt;b&gt;</code>, it is handled correctly there. Test every place that repeats what a visitor typed.</p>
+
+<h2 id="the-kind-you-will-not-see">4. The kind you will not see</h2>
+<p>The dangerous kind is stored: the code is sent once, in a comment or a profile name, and then runs for everybody who opens that page. It travels in a POST request, so the access log shows only <code>POST /comments</code>. Search your database for <code>&lt;script</code> and <code>onerror</code> as well.</p>
+
+<h2 id="fix-it">5. Fix it</h2>
+<ul>
+<li><strong>Escape what you print.</strong> Template systems do this for you, as long as nobody switched it off. Look for <code>|safe</code>, <code>{!! !!}</code>, <code>innerHTML</code> and <code>dangerouslySetInnerHTML</code>.</li>
+<li><strong>Mark session cookies <code>HttpOnly</code></strong>, so that code on the page cannot read them.</li>
+<li><strong>Add a Content Security Policy</strong> that allows scripts from your own site only. It limits the damage when something slips through.</li>
+</ul>
+<p>The OWASP <a href="https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html" rel="noopener noreferrer">XSS prevention guide</a> covers each case.</p>
+
+<aside class="guide-try" aria-labelledby="try">
+<h2 id="try">Let TALON INVESTIGATOR read it for you</h2>
+<p>Upload the log, and see who attacked, what they tried and which requests prove it. The free plan takes logs up to 10 MB.</p>
+<a class="btn btn-primary" href="/signup">Try it free</a>
+</aside>
+
+<nav class="pager" aria-label="Previous and next guide">
+<a class="prev" href="/guides/find-brute-force-in-nginx-apache-logs"><small>Previous</small>Spot a brute-force attack</a>
+<a class="next" href="/guides/find-path-traversal-in-access-log"><small>Next</small>Find path traversal</a>
+</nav>
+
+<footer class="guide-foot"><a href="/">Home</a><a href="/privacy">Privacy Policy</a><a href="/terms">Terms of Use</a><span>© 2026 TALON INVESTIGATOR</span></footer>
+  </main>
+
+  <aside class="toc">
+    <nav aria-label="On this page">
+    <p class="side-head">On this page</p>
+    <ul>
+      <li><a href="#what-it-looks-like">What it looks like</a></li>
+      <li><a href="#search-for-it">1. Search for it</a></li>
+      <li><a href="#read-the-steps">2. Read the steps</a></li>
+      <li><a href="#did-it-work">3. Did it work?</a></li>
+      <li><a href="#the-kind-you-will-not-see">4. The kind you will not see</a></li>
+      <li><a href="#fix-it">5. Fix it</a></li>
+    </ul>
+    </nav>
+  </aside>
+</div>
+</body>
+</html>

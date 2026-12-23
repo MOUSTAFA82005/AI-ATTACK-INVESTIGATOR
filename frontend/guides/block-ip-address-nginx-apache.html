@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0e0f12">
+<title>How to block an IP address in Nginx, Apache and the firewall · TALON INVESTIGATOR</title>
+<meta name="description" content="Block one address or a whole range in Nginx, Apache, ufw or iptables, check that it works, and avoid locking out yourself or your real visitors.">
+<link rel="canonical" href="https://talon-investigator.me/guides/block-ip-address-nginx-apache">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="TALON INVESTIGATOR">
+<meta property="og:title" content="How to block an IP address in Nginx, Apache and the firewall">
+<meta property="og:description" content="Block one address or a whole range in Nginx, Apache, ufw or iptables, check that it works, and avoid locking out yourself or your real visitors.">
+<meta property="og:url" content="https://talon-investigator.me/guides/block-ip-address-nginx-apache">
+<meta property="og:image" content="https://talon-investigator.me/static/img/share.png?v=2">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">[{"@context":"https://schema.org","@type":"TechArticle","headline":"How to block an IP address in Nginx, Apache and the firewall","description":"Block one address or a whole range in Nginx, Apache, ufw or iptables, check that it works, and avoid locking out yourself or your real visitors.","url":"https://talon-investigator.me/guides/block-ip-address-nginx-apache","datePublished":"2026-12-24","dateModified":"2026-12-24","inLanguage":"en","image":"https://talon-investigator.me/static/img/share.png?v=2","author":{"@type":"Organization","name":"TALON INVESTIGATOR","url":"https://talon-investigator.me/"},"publisher":{"@type":"Organization","name":"TALON INVESTIGATOR","url":"https://talon-investigator.me/"}},{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Guides","item":"https://talon-investigator.me/guides"},{"@type":"ListItem","position":2,"name":"How to block an IP address in Nginx, Apache and the firewall","item":"https://talon-investigator.me/guides/block-ip-address-nginx-apache"}]}]</script>
+<link rel="icon" href="/static/img/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/static/css/base.css?v=ink79">
+<link rel="stylesheet" href="/static/css/guide.css?v=ink79">
+<script src="/static/js/guide.js?v=ink79" defer></script>
+</head>
+<body class="guide">
+<a class="skip" href="#content">Skip to the guide</a>
+<header class="top">
+  <div class="top-in">
+    <a class="brand" href="/">
+      <img class="mark" src="/static/img/mark.svg" width="34" height="34" alt="">
+      <span>TALON INVESTIGATOR</span>
+    </a>
+    <a class="top-link" href="/guides">Guides</a>
+    <span class="top-actions">
+      <a class="btn btn-small btn-ghost" href="/login">Log in</a>
+      <a class="btn btn-small btn-primary" href="/signup">Create account</a>
+    </span>
+  </div>
+</header>
+
+<details class="menu" id="menu">
+  <summary>Guides menu</summary>
+  <nav aria-label="Guides menu">
+    <div class="side-page">
+    <p class="side-head">On this page</p>
+    <ul>
+      <li><a href="#before-you-block">Before you block</a></li>
+      <li><a href="#nginx">Nginx</a></li>
+      <li><a href="#apache-2-4">Apache 2.4</a></li>
+      <li><a href="#the-firewall">The firewall</a></li>
+      <li><a href="#behind-cloudflare-or-a-load-balancer">Behind Cloudflare or a load balancer</a></li>
+      <li><a href="#check-that-it-works">Check that it works</a></li>
+      <li><a href="#take-it-off-again">Take it off again</a></li>
+    </ul>
+    </div>
+    <ul>
+      <li><a href="/guides">All guides</a></li>
+    </ul>
+    <div class="side-group">
+    <p class="side-head">Start here</p>
+    <ul>
+      <li><a href="/guides/website-attacked-check-logs">My website was attacked</a></li>
+      <li><a href="/guides/where-to-find-access-logs">Where to find your logs</a></li>
+      <li><a href="/guides/how-to-read-an-access-log">How to read an access log</a></li>
+    </ul>
+    </div>
+    <div class="side-group">
+    <p class="side-head">Find an attack</p>
+    <ul>
+      <li><a href="/guides/find-sql-injection-in-access-log">Find SQL injection</a></li>
+      <li><a href="/guides/find-brute-force-in-nginx-apache-logs">Spot a brute-force attack</a></li>
+      <li><a href="/guides/find-xss-in-access-log">Find XSS attempts</a></li>
+      <li><a href="/guides/find-path-traversal-in-access-log">Find path traversal</a></li>
+      <li><a href="/guides/find-web-shell-in-access-log">Find a web shell</a></li>
+      <li><a href="/guides/find-id-enumeration-in-access-log">Find ID enumeration</a></li>
+      <li><a href="/guides/find-scanners-and-fake-bots">Find scanners and fake bots</a></li>
+    </ul>
+    </div>
+    <div class="side-group">
+    <p class="side-head">Protect your site</p>
+    <ul>
+      <li><a href="/guides/block-ip-address-nginx-apache" aria-current="page">Block an address</a></li>
+      <li><a href="/guides/block-attacks-with-fail2ban">Block with fail2ban</a></li>
+      <li><a href="/guides/real-visitor-address-behind-proxy">Real address behind a proxy</a></li>
+      <li><a href="/guides/make-access-log-more-useful">Make your log more useful</a></li>
+    </ul>
+    </div>
+    <div class="side-group">
+    <p class="side-head">Use TALON INVESTIGATOR</p>
+    <ul>
+      <li><a href="/guides/your-first-investigation">Your first investigation</a></li>
+      <li><a href="/guides/read-the-report">Read the report</a></li>
+      <li><a href="/guides/supported-log-formats">Supported log formats</a></li>
+      <li><a href="/guides/what-talon-can-miss">What it can miss</a></li>
+    </ul>
+    </div>
+    <div class="side-group">
+    <p class="side-head">Reference</p>
+    <ul>
+      <li><a href="/guides/attack-signs-cheat-sheet">Attack signs cheat sheet</a></li>
+      <li><a href="/guides/glossary">Glossary</a></li>
+    </ul>
+    </div>
+  </nav>
+</details>
+
+<div class="shell">
+  <aside class="side">
+    <nav aria-label="Guides">
+    <ul>
+      <li><a href="/guides">All guides</a></li>
+    </ul>
+    <div class="side-group">
+    <p class="side-head">Start here</p>
+    <ul>
+      <li><a href="/guides/website-attacked-check-logs">My website was attacked</a></li>
+      <li><a href="/guides/where-to-find-access-logs">Where to find your logs</a></li>
+      <li><a href="/guides/how-to-read-an-access-log">How to read an access log</a></li>
+    </ul>
+    </div>
+    <div class="side-group">
+    <p class="side-head">Find an attack</p>
+    <ul>
+      <li><a href="/guides/find-sql-injection-in-access-log">Find SQL injection</a></li>
+      <li><a href="/guides/find-brute-force-in-nginx-apache-logs">Spot a brute-force attack</a></li>
+      <li><a href="/guides/find-xss-in-access-log">Find XSS attempts</a></li>
+      <li><a href="/guides/find-path-traversal-in-access-log">Find path traversal</a></li>
+      <li><a href="/guides/find-web-shell-in-access-log">Find a web shell</a></li>
+      <li><a href="/guides/find-id-enumeration-in-access-log">Find ID enumeration</a></li>
+      <li><a href="/guides/find-scanners-and-fake-bots">Find scanners and fake bots</a></li>
+    </ul>
+    </div>
+    <div class="side-group">
+    <p class="side-head">Protect your site</p>
+    <ul>
+      <li><a href="/guides/block-ip-address-nginx-apache" aria-current="page">Block an address</a></li>
+      <li><a href="/guides/block-attacks-with-fail2ban">Block with fail2ban</a></li>
+      <li><a href="/guides/real-visitor-address-behind-proxy">Real address behind a proxy</a></li>
+      <li><a href="/guides/make-access-log-more-useful">Make your log more useful</a></li>
+    </ul>
+    </div>
+    <div class="side-group">
+    <p class="side-head">Use TALON INVESTIGATOR</p>
+    <ul>
+      <li><a href="/guides/your-first-investigation">Your first investigation</a></li>
+      <li><a href="/guides/read-the-report">Read the report</a></li>
+      <li><a href="/guides/supported-log-formats">Supported log formats</a></li>
+      <li><a href="/guides/what-talon-can-miss">What it can miss</a></li>
+    </ul>
+    </div>
+    <div class="side-group">
+    <p class="side-head">Reference</p>
+    <ul>
+      <li><a href="/guides/attack-signs-cheat-sheet">Attack signs cheat sheet</a></li>
+      <li><a href="/guides/glossary">Glossary</a></li>
+    </ul>
+    </div>
+    </nav>
+  </aside>
+
+  <main id="content" tabindex="-1">
+<p class="crumb"><a href="/guides">Guides</a><span aria-hidden="true">/</span>Protect your site</p>
+<h1>How to block an IP address in Nginx, Apache and the firewall</h1>
+<p class="updated">Last updated 24 December 2026</p>
+<p>Blocking an address stops one visitor now. It does not close the hole they used, and most attackers can change address in minutes. Use it to win time while you fix the cause.</p>
+
+<h2 id="before-you-block">Before you block</h2>
+<ul>
+<li><strong>Is it your proxy?</strong> If all visitors share one address, blocking it takes your whole site offline. See <a href="/guides/real-visitor-address-behind-proxy">the real address behind a proxy</a>.</li>
+<li><strong>Is it you?</strong> Check your own address first, and keep a second way into the server open.</li>
+<li><strong>Is it shared?</strong> Offices, universities and mobile networks put many people behind one address. A block for a few hours is often enough.</li>
+</ul>
+
+<h2 id="nginx">Nginx</h2>
+<p>Put the lines in the <code>server</code> block, or in <code>http</code> for every site:</p>
+<pre class="code" tabindex="0" aria-label="Example to copy"><code>deny 203.0.113.45;        # one address
+deny 198.51.100.0/24;     # a range: 198.51.100.0 to 198.51.100.255</code></pre>
+<p>Test the configuration before you load it. If the test fails, nothing changes:</p>
+<pre class="code" tabindex="0" aria-label="Example to copy"><code>sudo nginx -t &amp;&amp; sudo systemctl reload nginx</code></pre>
+
+<h2 id="apache-2-4">Apache 2.4</h2>
+<p>In the site's configuration, or in <code>.htaccess</code> without the <code>Location</code> lines:</p>
+<pre class="code" tabindex="0" aria-label="Example to copy"><code>&lt;Location "/"&gt;
+    &lt;RequireAll&gt;
+        Require all granted
+        Require not ip 203.0.113.45
+        Require not ip 198.51.100.0/24
+    &lt;/RequireAll&gt;
+&lt;/Location&gt;</code></pre>
+<pre class="code" tabindex="0" aria-label="Example to copy"><code>sudo apachectl configtest &amp;&amp; sudo systemctl reload apache2</code></pre>
+<p>On Red Hat systems the service is called <code>httpd</code>.</p>
+
+<h2 id="the-firewall">The firewall</h2>
+<p>A firewall stops the address before it reaches the web server, for every service on the machine. With ufw, on Ubuntu:</p>
+<pre class="code" tabindex="0" aria-label="Example to copy"><code>sudo ufw insert 1 deny from 203.0.113.45</code></pre>
+<p>The <code>insert 1</code> matters. Rules are read from the top, and a deny placed after "allow port 443" never gets its turn. With iptables:</p>
+<pre class="code" tabindex="0" aria-label="Example to copy"><code>sudo iptables -I INPUT -s 203.0.113.45 -j DROP</code></pre>
+<p>This rule is gone after a restart unless you save it.</p>
+<p><strong>Docker:</strong> ports that Docker publishes do not pass through these rules. Block in Nginx or Apache instead, or use the <code>DOCKER-USER</code> chain.</p>
+
+<h2 id="behind-cloudflare-or-a-load-balancer">Behind Cloudflare or a load balancer</h2>
+<p>The firewall sees only the proxy, so block at the proxy itself: in Cloudflare, under the security rules of your site. The Nginx and Apache rules also work, once the server knows the real address.</p>
+
+<h2 id="check-that-it-works">Check that it works</h2>
+<p>Watch the log. Blocked requests get <code>403</code> from Nginx and Apache, and do not appear at all when the firewall stops them:</p>
+<pre class="code" tabindex="0" aria-label="Example to copy"><code>sudo tail -f /var/log/nginx/access.log | grep -F '203.0.113.45 '</code></pre>
+
+<h2 id="take-it-off-again">Take it off again</h2>
+<p>Write down the date and the reason next to each block, and go through the list every month or so. Addresses change hands, and an old block mostly hits people who did nothing.</p>
+
+<aside class="guide-try" aria-labelledby="try">
+<h2 id="try">Let TALON INVESTIGATOR read it for you</h2>
+<p>Upload the log, and see who attacked, what they tried and which requests prove it. The free plan takes logs up to 10 MB.</p>
+<a class="btn btn-primary" href="/signup">Try it free</a>
+</aside>
+
+<nav class="pager" aria-label="Previous and next guide">
+<a class="prev" href="/guides/find-scanners-and-fake-bots"><small>Previous</small>Find scanners and fake bots</a>
+<a class="next" href="/guides/block-attacks-with-fail2ban"><small>Next</small>Block with fail2ban</a>
+</nav>
+
+<footer class="guide-foot"><a href="/">Home</a><a href="/privacy">Privacy Policy</a><a href="/terms">Terms of Use</a><span>© 2026 TALON INVESTIGATOR</span></footer>
+  </main>
+
+  <aside class="toc">
+    <nav aria-label="On this page">
+    <p class="side-head">On this page</p>
+    <ul>
+      <li><a href="#before-you-block">Before you block</a></li>
+      <li><a href="#nginx">Nginx</a></li>
+      <li><a href="#apache-2-4">Apache 2.4</a></li>
+      <li><a href="#the-firewall">The firewall</a></li>
+      <li><a href="#behind-cloudflare-or-a-load-balancer">Behind Cloudflare or a load balancer</a></li>
+      <li><a href="#check-that-it-works">Check that it works</a></li>
+      <li><a href="#take-it-off-again">Take it off again</a></li>
+    </ul>
+    </nav>
+  </aside>
+</div>
+</body>
+</html>

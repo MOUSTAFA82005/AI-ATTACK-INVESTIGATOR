@@ -1,0 +1,61 @@
+title: How to read an access log
+short: How to read an access log
+group: Start here
+card: What each field and status code means.
+description: What every field in an Nginx or Apache access log line means, what the status codes tell you, and three short commands to get a first picture.
+---
+<p>An access log looks like noise until you know the order of the fields. After that, one line reads like a sentence: who asked, when, for what, and what they got.</p>
+
+<h2>One line, field by field</h2>
+<p>This is the <em>combined</em> format, the usual one in Nginx and Apache:</p>
+```code
+203.0.113.45 - - [14/Dec/2026:09:32:31 +0000] "GET /products?id=12%27 HTTP/1.1" 500 612 "-" "Mozilla/5.0 ... Firefox/145.0"
+```
+<div class="table-wrap" tabindex="0" role="region" aria-label="Fields of a log line"><table>
+<thead><tr><th scope="col">Part</th><th scope="col">Meaning</th><th scope="col">In awk</th></tr></thead>
+<tbody>
+<tr><td><code>203.0.113.45</code></td><td>Address of the visitor</td><td><code>$1</code></td></tr>
+<tr><td><code>- -</code></td><td>User names, almost always empty</td><td><code>$2</code> <code>$3</code></td></tr>
+<tr><td><code>[14/Dec/2026:…</code></td><td>Time, with the time zone after it</td><td><code>$4</code> <code>$5</code></td></tr>
+<tr><td><code>"GET</code></td><td>Method: GET reads, POST sends</td><td><code>$6</code></td></tr>
+<tr><td><code>/products?id=12%27</code></td><td>The page, and after <code>?</code> what the visitor sent</td><td><code>$7</code></td></tr>
+<tr><td><code>500</code></td><td>Status: what the server answered</td><td><code>$9</code></td></tr>
+<tr><td><code>612</code></td><td>Size of the answer in bytes</td><td><code>$10</code></td></tr>
+<tr><td><code>"-"</code></td><td>Referer: the page they came from</td><td><code>$11</code></td></tr>
+<tr><td><code>"Mozilla/5.0 …"</code></td><td>User agent: the browser they say they use</td><td><code>$12</code> on</td></tr>
+</tbody></table></div>
+<p>The visitor writes the page, the referer and the user agent, and can put anything there. Only the address, the time, the status and the size come from your server.</p>
+
+<h2>Status codes</h2>
+<ul>
+<li><strong><code>200</code></strong> The page was sent. This says nothing about whether the request was harmless.</li>
+<li><strong><code>301</code>, <code>302</code></strong> Sent on to another page. After a login form, it often means the login worked.</li>
+<li><strong><code>401</code>, <code>403</code></strong> Refused: not logged in, or not allowed.</li>
+<li><strong><code>404</code></strong> No such page. Many of them from one address is somebody guessing.</li>
+<li><strong><code>429</code></strong> Too many requests: a rate limit worked.</li>
+<li><strong><code>500</code></strong> The application broke. Look closely at what was sent just before.</li>
+</ul>
+
+<h2>Encoded characters</h2>
+<p>Characters with a special meaning are written as <code>%</code> and two digits. A few are worth knowing by heart, because attacks are full of them:</p>
+<p><code>%27</code> is <code>'</code> &nbsp; <code>%22</code> is <code>"</code> &nbsp; <code>%3C</code> is <code>&lt;</code> &nbsp; <code>%3E</code> is <code>&gt;</code> &nbsp; <code>%2F</code> is <code>/</code> &nbsp; <code>%2E</code> is <code>.</code> &nbsp; <code>%20</code> is a space</p>
+<p>This turns a line back into readable text:</p>
+```code
+python3 -c "import sys, urllib.parse as u; print(u.unquote_plus(sys.argv[1]))" "%3Cscript%3Ealert(1)%3C/script%3E"
+```
+
+<h2>Get a first picture</h2>
+{{note}}
+<p>How many answers of each kind?</p>
+```show
+awk '{print $9}' access.log | sort | uniq -c | sort -rn
+```
+<p>Which pages are asked for most?</p>
+```show
+awk '{print $7}' access.log | cut -d'?' -f1 | sort | uniq -c | sort -rn | head -n 5
+```
+<p>When was it busy?</p>
+```show
+awk '{print substr($4, 2, 14)}' access.log | sort | uniq -c
+```
+<p>Here the login page stands out: nearly as many visits as the product pages, and most of the <code>401</code> answers. That is where to look first. Go on with <a href="/guides/find-brute-force-in-nginx-apache-logs">how to spot a brute-force attack</a>.</p>
