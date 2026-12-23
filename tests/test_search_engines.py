@@ -38,3 +38,11 @@ def test_pages_carry_their_search_tags():
         text = (ROOT / "frontend" / f"{page}.html").read_text(encoding="utf-8")
         assert 'name="description"' in text and 'rel="canonical"' in text
     assert 'name="robots" content="noindex"' in (ROOT / "frontend" / "app.html").read_text(encoding="utf-8")
+
+
+def test_static_files_are_cached_and_results_are_not():
+    assert client.get("/static/css/base.css?v=test").headers["cache-control"] == "public, max-age=31536000, immutable"
+    assert client.get("/static/img/share.png").headers["cache-control"] == "public, max-age=86400"
+    assert "cache-control" not in client.get("/static/nope.css?v=1").headers or \
+        "immutable" not in client.get("/static/nope.css?v=1").headers.get("cache-control", "")
+    assert client.get("/api/plans").headers.get("cache-control") == "no-store"
