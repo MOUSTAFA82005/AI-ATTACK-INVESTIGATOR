@@ -30,7 +30,7 @@
 .btn-link { background: none; border: 0; color: var(--accent); font: 500 14.5px var(--sans); cursor: pointer; justify-self: center; padding: 4px; }
 
 @media (max-width: 860px) {
-  .auth { grid-template-columns: 1fr; padding: 10px; gap: 10px; }
+  .auth { grid-template-columns: 1fr; grid-template-rows: auto 1fr; padding: 10px; gap: 10px; }
   .auth-side { padding: 22px 18px; gap: 18px; }
   .side-copy { margin-top: 0; }
   .side-copy h1 { font-size: 28px; }
@@ -46,7 +46,10 @@
 @media (max-width: 860px) { .side-falcon { width: 56px; height: 56px; margin-bottom: 12px; } }
 .code-links { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 6px; }
 .btn-link:disabled { color: var(--muted); cursor: default; opacity: .6; }
-.hint .sent-to { color: var(--text); font-weight: 600; }
+.hint .sent-to { color: var(--text); font-weight: 600; overflow-wrap: anywhere; }
+/* "Forgot password?" sits on the label's line, but comes after the box when tabbing. */
+.field:has(> .forgot) { position: relative; }
+.btn-link.forgot { position: absolute; top: 0; right: 0; padding: 0; font-size: 14px; line-height: inherit; }
 
 /* Sign-up: agree to the Terms and the Privacy Policy */
 label.check { display: flex; gap: 8px; align-items: center; font-size: 14px; color: var(--muted); cursor: pointer; margin: 4px 0 14px; line-height: 1.4; }

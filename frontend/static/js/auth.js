@@ -1,7 +1,7 @@
 "use strict";
-// Log in (password, then an e-mailed code) and create an account (password, then confirm the e-mail).
+// Log in (password, then an e-mailed code), set a forgotten password, and create an account (password, then confirm the e-mail).
 (function () {
-  const views = ["v-login", "v-code", "v-signup", "v-setup", "v-finish", "v-link", "v-done"];
+  const views = ["v-login", "v-code", "v-forgot", "v-forgot-code", "v-new-pass", "v-signup", "v-setup", "v-finish", "v-link", "v-done"];
   let social = false;         // the server has keys for Google or GitHub
   let ticket = null;          // proof from the server that the first step passed; kept only in memory
 
@@ -39,8 +39,9 @@
     const signup = ["v-signup", "v-setup", "v-finish", "v-done"].includes(id);
     $("#tab-login").setAttribute("aria-selected", String(!signup));
     $("#tab-signup").setAttribute("aria-selected", String(signup));
-    document.title = (signup ? "Create account" : "Log in") + " · TALON INVESTIGATOR";
-    const first = $("#" + id).querySelector("input");
+    const reset = ["v-forgot", "v-forgot-code", "v-new-pass"].includes(id);
+    document.title = (signup ? "Create account" : reset ? "New password" : "Log in") + " · TALON INVESTIGATOR";
+    const first = $("#" + id).querySelector("input:not([readonly])");
     if (first) first.focus();
   }
   function say(form, text, kind = "error") {
@@ -70,6 +71,7 @@
 
   otp($("#l-code"));
   otp($("#s-code"));
+  otp($("#r-code"));
 
   // Already logged in? Go straight to the dashboard.
   api("/me").then(() => location.replace("/app")).catch(() => {});
@@ -105,6 +107,71 @@
       mood("safe");
       await new Promise((ok) => setTimeout(ok, 650));
       location.replace("/app");
+    });
+  });
+
+  // ---------------------------------------------------------------- forgot password: account, code, new password
+  let account = { username: "", email: "" };   // known only after the code was right
+  const newRules = passwordMeter($("#r-pass"), () => [account.username, account.email]);
+  $("#r-rules").replaceWith(newRules);
+
+  $("#l-forgot").addEventListener("click", () => {
+    $("#r-user").value = $("#l-user").value.trim();
+    say($("#v-forgot"), "");
+    show("v-forgot");
+  });
+  // 401 in the later steps means the time is over: back to the first one with the reason.
+  async function resetStep(path, json) {
+    try { return (await api(path, { method: "POST", json: { ticket, ...json } })) || {}; }
+    catch (err) {
+      if (err.status !== 401) throw err;
+      ticket = null; show("v-forgot"); say($("#v-forgot"), err.message); mood("error");
+      return null;
+    }
+  }
+  $("#v-forgot").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const f = e.currentTarget;
+    busy(f, async () => {
+      say(f, "");
+      const who = $("#r-user").value.trim();
+      if (!who) throw new Error("Type your user name or e-mail.");
+      ticket = (await api("/login/forgot", { method: "POST", json: { login: who } })).ticket;
+      $("#r-code").otpReset();
+      say($("#v-forgot-code"), "");
+      sentTo("v-forgot-code", who);
+      show("v-forgot-code");
+    });
+  });
+  $("#v-forgot-code").addEventListener("submit", (e) => {
+    e.preventDefault();
+    busy(e.currentTarget, async () => {
+      const r = await resetStep("/login/forgot/code", { code: $("#r-code").value });
+      if (!r) return;
+      ticket = r.ticket;
+      account = r;
+      $("#r-name").value = r.username;
+      $("#r-pass").value = $("#r-pass2").value = "";
+      newRules.redraw();
+      say($("#v-new-pass"), "");
+      sentTo("v-new-pass", r.username);
+      show("v-new-pass");
+    });
+  });
+  $("#v-new-pass").addEventListener("submit", (e) => {
+    e.preventDefault();
+    busy(e.currentTarget, async () => {
+      const weak = passwordRules($("#r-pass").value, account.username, account.email).find(([, ok]) => !ok);
+      if (weak) throw new Error(`The password needs: ${weak[0].toLowerCase()}.`);
+      if ($("#r-pass").value !== $("#r-pass2").value) throw new Error("The two passwords are different.");
+      if (!(await resetStep("/login/forgot/password", { password: $("#r-pass").value }))) return;
+      ticket = null;
+      $("#r-pass").value = $("#r-pass2").value = $("#l-pass").value = "";
+      $("#l-user").value = account.username;
+      mood("safe");
+      show("v-login");
+      say($("#v-login"), "Password saved. Log in with the new one.", "ok");
+      $("#l-pass").focus();
     });
   });
 
@@ -161,7 +228,7 @@
       b.disabled = true;
       try {
         const r = await api("/code/resend", { method: "POST", json: { ticket, purpose: b.dataset.resend } });
-        say(form, `A new code is on its way to ${r.sent_to}.`, "ok");
+        say(form, r.sent_to ? `A new code is on its way to ${r.sent_to}.` : "If the account exists, a new code is on its way.", "ok");
         form.querySelector(".otp-source").otpReset();
         form.querySelector(".otp-source").otpFocus();
       } catch (err) {

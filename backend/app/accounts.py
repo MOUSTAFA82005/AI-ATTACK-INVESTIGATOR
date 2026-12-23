@@ -5,7 +5,10 @@ Sign-up:  POST /signup {username, email, password} -> account waiting for its e-
                                                      (or waits for approval when AAI_SIGNUP_APPROVAL=1)
 Login:    POST /login {login, password}           -> ticket (login = user name or e-mail) (password was right); code e-mailed
           POST /login/code {ticket, code}         -> session cookie
-Both:     POST /code/resend {ticket, purpose}     -> a new code for the same ticket (once per 30 s)
+Forgot:   POST /login/forgot {login}              -> ticket; a code is e-mailed when the account exists (the answer never says)
+          POST /login/forgot/code {ticket, code}  -> a second ticket, for the new password
+          POST /login/forgot/password {ticket, password} -> password set, every session ended; then a normal login
+All:      POST /code/resend {ticket, purpose}     -> a new code for the same ticket (once per 30 s)
 Account:  POST /api/account/code                  -> e-mails a code for the password change
           POST /api/account/password {...}        -> needs the current password and that code
           POST /api/account/username {username, password} -> new user name
@@ -24,7 +27,7 @@ import json
 import os
 import time
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
@@ -45,6 +48,7 @@ from backend.app.auth import (
     make_record,
     masked,
     normal_email,
+    normal_login,
     normal_username,
     password_problem,
     require_user,
@@ -63,6 +67,9 @@ NOT_READY = "No account yet. Create one on the sign-up page."
 SIGNUPS_MAX = 20  # accounts one address may ask for ...
 SIGNUPS_WINDOW = 3600  # ... per hour: each one sends an e-mail, and the mail account has a daily limit
 EMAIL_CHANGES_MAX = 5  # codes to new addresses one account may ask for per hour (MAIL_WINDOW)
+RESETS_MAX = 20  # "forgot password" codes one address may ask for per hour (MAIL_WINDOW) ...
+RESETS_PER_LOGIN = 5  # ... and codes for one user name or e-mail, counted apart from login codes, so that
+# asking for resets on somebody else's account cannot use up the codes the owner needs to log in
 UNCONFIRMED_SECONDS = 24 * 3600  # a sign-up that never confirmed its e-mail frees its name after a day
 
 
@@ -86,7 +93,16 @@ class Code(BaseModel):
 
 class Resend(BaseModel):
     ticket: str = Field(max_length=128)
-    purpose: str = Field(pattern="^(login|verify)$")
+    purpose: str = Field(pattern="^(login|verify|reset)$")
+
+
+class Forgot(BaseModel):
+    login: str = Field(min_length=1, max_length=254)  # user name or e-mail
+
+
+class ForgotPassword(BaseModel):
+    ticket: str = Field(max_length=128)
+    password: str = Field(max_length=512)
 
 
 class NewUsername(BaseModel):
@@ -326,9 +342,9 @@ def login_code(body: Code, request: Request, response: Response):
 
 
 @router.post("/code/resend")
-def resend_code(body: Resend, request: Request):
+def resend_code(body: Resend, request: Request, tasks: BackgroundTasks):
     auth = get_auth()
-    _limited(request)
+    client = _limited(request)
     user, code = auth.resend(body.ticket, body.purpose)
     if user is None:
         raise HTTPException(401, "This code has expired. Start again.")
@@ -338,11 +354,110 @@ def resend_code(body: Resend, request: Request):
             f"Wait {RESEND_SECONDS} seconds before asking for a new code.",
             headers={"Retry-After": str(RESEND_SECONDS)},
         )
+    if body.purpose == "reset":  # says nothing about the account, like the first request
+        _count_reset(client, user["email"] if user.get("decoy") else f"account:{user['id']}")
+        _send_reset(tasks, user, code)
+        return {"sent_to": None}
     if user.get("decoy"):  # an address that already has an account: no code exists
         _mail_allowed(user["email"])
         return {"sent_to": masked(user["email"])}
     _send(user["email"], code, body.purpose)
     return {"sent_to": masked(user["email"])}
+
+
+# ------------------------------------------------------------------ forgot password
+RESET_EXPIRED = "This code has expired. Start again."
+
+
+def _count_reset(client, login):
+    """Refuse with 429 after too many reset codes asked from this address or for this login. The same
+    for a login that does not exist, so the limit does not tell which accounts do."""
+    auth = get_auth()
+    for key, limit in ((f"reset-from:{client}", RESETS_MAX), (f"reset:{login}", RESETS_PER_LOGIN)):
+        wait = auth.retry_after(key, limit=limit, window=MAIL_WINDOW)
+        if wait:
+            raise HTTPException(
+                429,
+                f"Too many codes were asked for. Try again in {(wait + 59) // 60} minutes.",
+                headers={"Retry-After": str(wait)},
+            )
+        auth.record_failure(key, window=MAIL_WINDOW)
+
+
+def _send_reset(tasks, user, code):
+    """E-mail a reset code after the answer has gone out: the time the mail server takes, or an error
+    from it, would tell a stranger that the account exists. Nothing is sent for a decoy ticket."""
+    if not user.get("decoy"):
+        tasks.add_task(_mail_reset, user["email"], code)
+
+
+def _mail_reset(email, code):
+    try:
+        mailer.send_code(email, code, "reset")
+    except mailer.MailError:
+        pass  # already in the server's log; the person can ask for a new code
+
+
+@router.post("/login/forgot")
+def forgot(body: Forgot, request: Request, tasks: BackgroundTasks):
+    """Step 1: a code goes to the account's address. The answer is the same whether or not there is an account."""
+    auth = get_auth()
+    if not (mailer.smtp_ready() or mailer.console_mode_allowed()):
+        raise HTTPException(503, "E-mail is not set up on this server yet. Ask the project team.")
+    # Not _limited(): people come here right after several wrong passwords.
+    client = client_address(request)
+    _count_reset(client, account_key(body.login))
+    user = auth.store.user_by_login(normal_login(body.login))
+    if user is None or not user["email"] or not user["totp_confirmed"] or user["status"] != "active":
+        ticket, _ = auth.start_ticket(None, "reset", decoy_email=account_key(body.login))
+        return {"ticket": ticket}
+    ticket, code = auth.start_ticket(user["id"], "reset")
+    _send_reset(tasks, user, code)
+    return {"ticket": ticket}
+
+
+@router.post("/login/forgot/code")
+def forgot_code(body: Code, request: Request):
+    """Step 2: the code proves the e-mail is theirs. The ticket in the answer is good for one new password."""
+    auth = get_auth()
+    client = client_address(request)
+    wait = auth.retry_after(f"reset-try:{client}", limit=ACCOUNT_MAX_FAILURES, window=ACCOUNT_WINDOW)
+    if wait:
+        raise _too_many(wait)
+    user = auth.ticket_user(body.ticket, "reset")
+    result = auth.check_ticket_code(body.ticket, "reset", body.code)
+    if result != "ok":
+        auth.record_failure(f"reset-try:{client}", window=ACCOUNT_WINDOW)
+    if result == "wrong":
+        raise HTTPException(400, "That code is not right. Use the newest code we sent.")
+    if result == "expired" or user is None:
+        raise HTTPException(401, RESET_EXPIRED)
+    ticket, _ = auth.start_ticket(user["id"], "new-password")
+    return {"ticket": ticket, "username": user["username"], "email": user["email"]}
+
+
+@router.post("/login/forgot/password", status_code=204)
+def forgot_password(body: ForgotPassword):
+    """Step 3: the new password. It ends every session and every half-finished login, and does not log
+    in by itself: that still takes the new password and a code."""
+    auth = get_auth()
+    user = auth.ticket_user(body.ticket, "new-password")
+    if user is None or user["status"] != "active":
+        raise HTTPException(401, "This took too long. Start again.")
+    problem = password_problem(body.password, user["username"], user["email"])
+    if problem:
+        raise HTTPException(400, problem)  # the ticket stays: they can try another password
+    for purpose in ("new-password", "reset", "login", "change", "email"):
+        auth.end_tickets_of(user["id"], purpose)
+    _change_tickets.pop(user["id"], None)
+    _email_changes.pop(user["id"], None)
+    auth.store.update_user(user["id"], password=make_record(body.password))
+    auth.end_sessions_of(user["id"])
+    auth.clear_failures(f"account:{user['id']}")  # the owner is back: earlier wrong passwords no longer count
+    try:
+        _send(user["email"], None, "changed")
+    except HTTPException:
+        pass  # the change itself is done; the notice is a courtesy
 
 
 @router.post("/logout", status_code=204)

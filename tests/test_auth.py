@@ -835,3 +835,126 @@ def test_the_tour_opens_once_for_a_new_account(client, auth, sent):
     assert client.get("/me").json()["tour"] is False
     client.cookies.clear()
     assert client.post("/api/account/tour-done").status_code == 401
+
+
+# ---------- forgot password ----------
+
+NEW = "Brand-new 42 falcons"
+
+
+def forgot(client, sent, who=EMAIL):
+    """The first two steps with the right code; returns the answer that carries the last ticket."""
+    ticket = client.post("/login/forgot", json={"login": who}).json()["ticket"]
+    return client.post("/login/forgot/code", json={"ticket": ticket, "code": last_code(sent, "reset")})
+
+
+@pytest.mark.parametrize("who", [EMAIL, USER, " Tester@Example.com "])
+def test_forgotten_password_is_replaced(client, auth, sent, who):
+    old = TestClient(main.app)
+    login(old, sent)
+    half = client.post("/login", json={"login": EMAIL, "password": PASSWORD}).json()["ticket"]
+    half_code = last_code(sent, "login")
+    r = forgot(client, sent, who)
+    assert r.status_code == 200 and r.json()["username"] == USER
+    done = client.post("/login/forgot/password", json={"ticket": r.json()["ticket"], "password": NEW})
+    assert done.status_code == 204 and COOKIE not in done.cookies
+    assert client.get("/me").status_code == 401                    # it does not log in by itself
+    assert old.get("/me").status_code == 401                       # every older session ended
+    assert client.post("/login/code", json={"ticket": half, "code": half_code}).status_code == 401
+    assert sent[-1] == (EMAIL, None, "changed")
+    assert login(client, sent).status_code == 401                  # the old password is gone
+    assert login(client, sent, password=NEW).status_code == 204
+    again = client.post("/login/forgot/password", json={"ticket": r.json()["ticket"], "password": NEW + "x"})
+    assert again.status_code == 401                                # a ticket sets one password only
+
+
+def test_forgot_does_not_say_which_accounts_exist(client, auth, sent):
+    for name, fields in (("unconfirmed", {"status": "active"}), ("waiting", {"status": "pending", "totp_confirmed": 1}),
+                         ("locked", {"status": "disabled", "totp_confirmed": 1})):
+        uid = auth.store.add_user(name, make_record(PASSWORD), email=f"{name}@example.com")
+        auth.store.update_user(uid, **fields)
+    real = client.post("/login/forgot", json={"login": EMAIL})
+    assert len(sent) == 1
+    for who in ("nobody@example.com", "nobody", "unconfirmed", "waiting", "locked"):
+        r = client.post("/login/forgot", json={"login": who})
+        assert r.status_code == real.status_code and r.json().keys() == real.json().keys() == {"ticket"}
+        t = r.json()["ticket"]
+        assert client.post("/code/resend", json={"ticket": t, "purpose": "reset"}).status_code == 429
+        assert client.post("/login/forgot/code", json={"ticket": t, "code": "123456"}).status_code == 400
+    assert len(sent) == 1                                          # nothing was sent for any of them
+    assert client.post("/login/forgot", json={"login": ""}).status_code == 422
+
+
+def test_forgot_hides_a_mail_failure(client, auth, monkeypatch):
+    def fail(*a, **k):
+        raise mailer.MailError("no")
+    monkeypatch.setattr(mailer, "send_code", fail)
+    assert client.post("/login/forgot", json={"login": EMAIL}).status_code == 200
+
+
+def test_forgot_needs_the_right_code_and_the_right_ticket(client, auth, sent):
+    t = client.post("/login/forgot", json={"login": EMAIL}).json()["ticket"]
+    code = last_code(sent, "reset")
+    # The first ticket cannot set a password, and a reset code does not log in or work anywhere else.
+    assert client.post("/login/forgot/password", json={"ticket": t, "password": NEW}).status_code == 401
+    assert client.post("/login/code", json={"ticket": t, "code": code}).status_code == 401
+    for _ in range(CODE_TRIES - 1):
+        assert client.post("/login/forgot/code", json={"ticket": t, "code": wrong(code)}).status_code == 400
+    assert client.post("/login/forgot/code", json={"ticket": t, "code": wrong(code)}).status_code == 401
+    assert client.post("/login/forgot/code", json={"ticket": t, "code": code}).status_code == 401
+    # The same address may not go on guessing with new tickets.
+    seen = set()
+    for _ in range(3):
+        t = client.post("/login/forgot", json={"login": EMAIL}).json()["ticket"]
+        for _ in range(CODE_TRIES):
+            seen.add(client.post("/login/forgot/code", json={"ticket": t, "code": "x"}).status_code)
+    assert 429 in seen
+
+
+def test_forgot_refuses_a_weak_password_and_keeps_the_ticket(client, sent):
+    t = forgot(client, sent).json()["ticket"]
+    for weak in ("short", "Tester-is-my-name-1", "x" * 400):
+        assert client.post("/login/forgot/password", json={"ticket": t, "password": weak}).status_code == 400
+    assert client.post("/login/forgot/password", json={"ticket": t, "password": NEW}).status_code == 204
+
+
+def test_forgot_is_limited_without_touching_login_codes(client, sent):
+    for who in (EMAIL, "nobody@example.com"):
+        got = [client.post("/login/forgot", json={"login": who}).status_code for _ in range(6)]
+        assert got == [200] * 5 + [429]
+    assert login(client, sent).status_code == 204                  # the owner still gets a login code
+
+
+def test_forgot_works_right_after_a_lockout(client, auth, sent):
+    for _ in range(MAX_FAILURES):
+        client.post("/login", json={"login": EMAIL, "password": "wrong"})
+    assert client.post("/login", json={"login": EMAIL, "password": PASSWORD}).status_code == 429
+    t = forgot(client, sent).json()["ticket"]
+    assert client.post("/login/forgot/password", json={"ticket": t, "password": NEW}).status_code == 204
+    assert auth.retry_after("account:1", limit=1, window=900) == 0
+
+
+def test_forgot_resend_replaces_the_code(client, auth, sent):
+    t = client.post("/login/forgot", json={"login": EMAIL}).json()["ticket"]
+    auth._tickets[t]["sent"] -= 31
+    r = client.post("/code/resend", json={"ticket": t, "purpose": "reset"})
+    assert r.status_code == 200 and r.json() == {"sent_to": None}
+    assert [p for _, _, p in sent] == ["reset", "reset"]
+    assert client.post("/login/forgot/code", json={"ticket": t, "code": last_code(sent)}).status_code == 200
+
+
+def test_google_account_can_set_a_first_password(client, auth, sent):
+    uid = auth.store.add_social_user("birdie", make_record("x"), "birdie@example.com", "google", "g1")
+    t = forgot(client, sent, "birdie").json()["ticket"]
+    assert client.post("/login/forgot/password", json={"ticket": t, "password": NEW}).status_code == 204
+    assert auth.store.user_by_id(uid)["has_password"] and auth.store.identities(uid) == ["google"]
+
+
+def test_reset_mail_does_not_promise_the_password_is_needed():
+    def texts(purpose):
+        msg = mailer.build_message("a@example.com", "123456", purpose, "s@example.com")
+        return [msg.get_body((kind,)).get_content() for kind in ("plain", "html")]
+    for text in texts("reset"):
+        assert "without your password" not in text and "Do not give this code to anyone" in text
+    for text in texts("login"):
+        assert "without your password" in text

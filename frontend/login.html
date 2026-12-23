@@ -7,12 +7,12 @@
 <meta name="description" content="Log in or create a free TALON INVESTIGATOR account to investigate your web server access logs for attacks.">
 <link rel="canonical" href="https://talon-investigator.me/login">
 <link rel="icon" href="/static/img/icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/static/css/base.css?v=ink77">
-<link rel="stylesheet" href="/static/css/auth.css?v=ink77">
-<script src="/static/js/fx.js?v=ink77" defer></script>
-<script src="/static/js/falcon.js?v=ink77" defer></script>
-<script src="/static/js/ui.js?v=ink77" defer></script>
-<script src="/static/js/auth.js?v=ink77" defer></script>
+<link rel="stylesheet" href="/static/css/base.css?v=ink78">
+<link rel="stylesheet" href="/static/css/auth.css?v=ink78">
+<script src="/static/js/fx.js?v=ink78" defer></script>
+<script src="/static/js/falcon.js?v=ink78" defer></script>
+<script src="/static/js/ui.js?v=ink78" defer></script>
+<script src="/static/js/auth.js?v=ink78" defer></script>
 </head>
 <body>
 <div class="auth">
@@ -47,8 +47,48 @@
         <div class="field"><label for="l-user">User name or e-mail</label>
           <input class="input" id="l-user" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" required maxlength="254"></div>
         <div class="field"><label for="l-pass">Password</label>
-          <input class="input" id="l-pass" type="password" autocomplete="current-password" required maxlength="512"></div>
+          <input class="input" id="l-pass" type="password" autocomplete="current-password" required maxlength="512">
+          <button class="btn-link forgot" type="button" id="l-forgot">Forgot password?</button></div>
         <button class="btn btn-primary btn-wide" type="submit">Continue</button>
+        <div class="notice" role="alert" hidden></div>
+      </form>
+
+      <!-- Forgot password, step 1: which account -->
+      <form class="view" id="v-forgot" novalidate hidden>
+        <h2>Forgot your password?</h2>
+        <p class="hint">Type your user name or e-mail. We send a code to the account's e-mail address.</p>
+        <div class="field"><label for="r-user">User name or e-mail</label>
+          <input class="input" id="r-user" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" required maxlength="254"></div>
+        <button class="btn btn-primary btn-wide" type="submit">Send the code</button>
+        <div class="code-links"><button class="btn-link" type="button" data-back="v-login">Back to log in</button></div>
+        <div class="notice" role="alert" hidden></div>
+      </form>
+
+      <!-- Forgot password, step 2: the code. The page never says whether the account exists. -->
+      <form class="view" id="v-forgot-code" novalidate hidden>
+        <h2>Check your e-mail</h2>
+        <p class="hint">If <b class="sent-to"></b> has an account, a 6-digit code is on its way to its e-mail. No e-mail? Look in spam.</p>
+        <div class="field"><label for="r-code" class="sr-only">6-digit code</label>
+          <input class="input code" id="r-code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" pattern="[0-9 ]*" required></div>
+        <button class="btn btn-primary btn-wide" type="submit">Continue</button>
+        <div class="code-links">
+          <button class="btn-link" type="button" data-resend="reset">Send a new code</button>
+          <button class="btn-link" type="button" data-back="v-forgot">Try another account</button>
+        </div>
+        <div class="notice" role="alert" hidden></div>
+      </form>
+
+      <!-- Forgot password, step 3: the new one. The hidden user name lets password managers save it for the right account. -->
+      <form class="view" id="v-new-pass" novalidate hidden>
+        <h2>Set a new password</h2>
+        <p class="hint">For <b class="sent-to"></b>. Every device is logged out when you save it.</p>
+        <input class="sr-only" id="r-name" type="text" autocomplete="username" tabindex="-1" aria-hidden="true" readonly>
+        <div class="field"><label for="r-pass">New password</label>
+          <input class="input" id="r-pass" type="password" autocomplete="new-password" required maxlength="256"></div>
+        <div class="field"><label for="r-pass2">Repeat it</label>
+          <input class="input" id="r-pass2" type="password" autocomplete="new-password" required maxlength="256"></div>
+        <div id="r-rules"></div>
+        <button class="btn btn-primary btn-wide" type="submit">Save the password</button>
         <div class="notice" role="alert" hidden></div>
       </form>
 

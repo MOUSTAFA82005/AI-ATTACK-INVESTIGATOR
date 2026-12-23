@@ -32,6 +32,7 @@ SUBJECTS = {
     "login": "Your login code",
     "verify": "Confirm your e-mail address",
     "change": "Your code to change the password",
+    "reset": "Your code to set a new password",
     "exists": "Someone tried to sign up with your e-mail",
     "changed": "Your password was changed",
     "email": "Your code to change the e-mail address",
@@ -42,6 +43,7 @@ LINES = {
     "login": "Use this code to finish logging in.",
     "verify": "Use this code to confirm your e-mail address and finish creating your account.",
     "change": "Use this code to change your password.",
+    "reset": "Someone asked to set a new password for your account. If it was you, use this code.",
     "exists": (
         "Someone tried to create a new account with this e-mail address, but you already have one. "
         "If it was you, log in instead. If it was not you, nothing changed and you can ignore this e-mail."
@@ -68,12 +70,16 @@ TITLES = {
     "login": "Your login code",
     "verify": "Confirm your e-mail",
     "change": "Change your password",
+    "reset": "Set a new password",
     "exists": "You already have an account",
     "changed": "Your password was changed",
     "email": "Confirm your new e-mail",
     "email_changed": "Your e-mail was changed",
     "linked": "New sign-in connected",
 }
+# What to do with a code nobody asked for. A reset code works without the old password, so it says so.
+IGNORE = "ignore this e-mail; nobody can log in without your password."
+IGNORE_RESET = "ignore this e-mail and your password stays the same. Do not give this code to anyone."
 LOGO = Path(__file__).with_name("assets") / "mail-logo.png"
 
 # Colours from the site's theme (frontend/static/css/base.css). E-mail clients ignore CSS
@@ -136,7 +142,10 @@ def build_html(code, purpose, logo_cid=None):
           {_text("The code works once and ends in <b>10 minutes</b>.", f"font:400 13px/1.6 {FONT};opacity:.6;")}
         </td></tr>"""
         footer = (
-            "Did not ask for this? Ignore this e-mail. Nobody can log in without your password, "
+            "Did not ask for this? Ignore this e-mail and your password stays the same. "
+            "Do not give this code to anyone; we will never ask you for it."
+            if purpose == "reset"
+            else "Did not ask for this? Ignore this e-mail. Nobody can log in without your password, "
             "and we will never ask you for this code."
         )
     else:
@@ -238,7 +247,7 @@ def build_message(to, code, purpose, sender):
         msg.set_content(
             f"{LINES.get(purpose, 'Your code:')}\n\n    {code}\n\n"
             "The code works once and ends in 10 minutes.\n"
-            "If you did not ask for it, ignore this e-mail; nobody can log in without your password.\n\n"
+            f"If you did not ask for it, {IGNORE_RESET if purpose == 'reset' else IGNORE}\n\n"
             f"{APP}\n"
         )
     else:
