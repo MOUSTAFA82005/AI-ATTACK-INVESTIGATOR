@@ -47,6 +47,7 @@ _ALB = re.compile(
     + _Q.format("agent")
 )
 _EXTRA_FIELD = re.compile(r'"((?:[^"\\]|\\.)*)"')
+_LONE_SURROGATE = re.compile("[\ud800-\udfff]")  # half a character ("\\ud800"): cannot be written as UTF-8
 
 
 def _unescape(s):
@@ -72,7 +73,10 @@ def _is_ip_list(s):
 def _to_path(target):
     """Keep only path + query, also when the log wrote a full URL."""
     if target.startswith(("http://", "https://")):
-        u = urlsplit(target)
+        try:
+            u = urlsplit(target)
+        except ValueError:  # "http://[x/": not a URL, but a client can send it. Keep it as it was written.
+            return target
         return (u.path or "/") + (f"?{u.query}" if u.query else "")
     return target
 
@@ -105,6 +109,8 @@ def _int(s):
 
 
 def _row(ip, time, timestamp, method, path, status, size, agent, body):
+    # Everything here was typed by a client. One hostile request must never stop the analysis of the whole log.
+    ip, method, path, agent, body = (_LONE_SURROGATE.sub("\ufffd", x) for x in (ip, method, path, agent, body))
     return {
         "ip": ip,
         "time": time,
@@ -237,11 +243,11 @@ def _parse_json(line):
         return None
     try:
         d = json.loads(line)
-    except ValueError:
+        if not isinstance(d, dict):
+            return None
+        f = _flatten(d)
+    except (ValueError, RecursionError):  # not JSON, or nested thousands of levels deep
         return None
-    if not isinstance(d, dict):
-        return None
-    f = _flatten(d)
 
     def get(name):
         for k in _JSON_KEYS[name]:

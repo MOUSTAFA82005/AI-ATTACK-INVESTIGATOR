@@ -20,7 +20,7 @@ AT = os.environ.get("BACKUP_AT", "02:30")  # server time (UTC in the container)
 
 
 def log(msg):
-    print(f"[backup] {dt.datetime.utcnow():%Y-%m-%d %H:%M:%S}Z {msg}", flush=True)
+    print(f"[backup] {dt.datetime.now(dt.timezone.utc):%Y-%m-%d %H:%M:%S}Z {msg}", flush=True)
 
 
 def backup_once():
@@ -28,7 +28,7 @@ def backup_once():
         log(f"no database at {DB} yet")
         return
     OUT.mkdir(parents=True, exist_ok=True)
-    stamp = dt.datetime.utcnow().strftime("%Y-%m-%d_%H%M")
+    stamp = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d_%H%M")
     tmp = OUT / f".app-{stamp}.db"
     src = sqlite3.connect(f"file:{DB}?mode=ro", uri=True)
     dst = sqlite3.connect(tmp)
@@ -50,7 +50,7 @@ def backup_once():
 
 def seconds_to_next_run():
     h, m = (int(x) for x in AT.split(":"))
-    now = dt.datetime.utcnow()
+    now = dt.datetime.now(dt.timezone.utc)
     nxt = now.replace(hour=h, minute=m, second=0, microsecond=0)
     if nxt <= now:
         nxt += dt.timedelta(days=1)
@@ -58,6 +58,7 @@ def seconds_to_next_run():
 
 
 def main():
+    os.umask(0o077)  # the copies hold accounts and results: only root on the server may read them
     if "--once" in sys.argv:
         backup_once()
         return

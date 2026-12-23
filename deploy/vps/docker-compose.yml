@@ -1,5 +1,5 @@
 # TALON INVESTIGATOR: app + Caddy (HTTPS) + nightly database backup.
-# Run from the repository root:  docker compose -f deploy/vps/docker-compose.yml up -d --build
+# Run from the repository root:  docker compose --env-file deploy/vps/talon.env -f deploy/vps/docker-compose.yml up -d --build
 name: talon
 
 services:
@@ -10,13 +10,24 @@ services:
     env_file: talon.env            # secrets: copy talon.env.example to talon.env and fill it in
     volumes: [ "data:/data" ]
     expose: [ "8000" ]             # not published: only Caddy can reach it
+    read_only: true                # only /data and /tmp (uploads while they are read) can be written
+    tmpfs: [ "/tmp:size=1g,mode=1777" ]
+    cap_drop: [ ALL ]
+    security_opt: [ "no-new-privileges:true" ]
+    mem_limit: ${APP_MEMORY:-8g}   # a huge log can stop the app, never the whole server
+    pids_limit: 512
+    logging: &logs { driver: json-file, options: { max-size: 10m, max-file: "5" } }
 
   caddy:
     image: caddy:2-alpine
     restart: unless-stopped
     depends_on: [ app ]
     ports: [ "80:80", "443:443", "443:443/udp" ]
-    env_file: talon.env            # TALON_DOMAIN
+    environment: { TALON_DOMAIN: "${TALON_DOMAIN:?set TALON_DOMAIN in talon.env}" }   # only this: no mail or sign-in secrets
+    cap_drop: [ ALL ]
+    cap_add: [ NET_BIND_SERVICE ]
+    security_opt: [ "no-new-privileges:true" ]
+    logging: *logs
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data           # HTTPS certificates
@@ -25,13 +36,17 @@ services:
   backup:
     image: talon-app               # same image as the app (has Python + sqlite3), no extra download
     restart: unless-stopped
-    depends_on: [ app ]
+    depends_on: { app: { condition: service_healthy } }   # so the first copy finds the database
     user: "0"                      # to write into ./backups on the server
     volumes:
       - data:/data:ro
       - ./backups:/backups         # on the server: deploy/vps/backups/
       - ./backup.py:/backup.py:ro
     environment: { KEEP_DAYS: "14", BACKUP_AT: "02:30" }
+    network_mode: none             # it only copies a file
+    read_only: true
+    security_opt: [ "no-new-privileges:true" ]
+    logging: *logs
     # Every night at 02:30 UTC; also once at start so you can see it works.
     command: [ "python", "/backup.py" ]
     healthcheck: { disable: true }

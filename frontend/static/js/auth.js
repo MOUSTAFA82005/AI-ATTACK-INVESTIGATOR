@@ -1,7 +1,8 @@
 "use strict";
 // Log in (password, then an e-mailed code) and create an account (password, then confirm the e-mail).
 (function () {
-  const views = ["v-login", "v-code", "v-signup", "v-setup", "v-done"];
+  const views = ["v-login", "v-code", "v-signup", "v-setup", "v-finish", "v-link", "v-done"];
+  let social = false;         // the server has keys for Google or GitHub
   let ticket = null;          // proof from the server that the first step passed; kept only in memory
 
   // Grow or shrink the card smoothly instead of jumping to the new height.
@@ -31,8 +32,11 @@
     setTimeout(done, 500);
   }
   function show(id) {
-    resizeCard(() => { for (const v of views) $("#" + v).hidden = v !== id; });
-    const signup = ["v-signup", "v-setup", "v-done"].includes(id);
+    resizeCard(() => {
+      for (const v of views) $("#" + v).hidden = v !== id;
+      $("#social").hidden = !(social && (id === "v-login" || id === "v-signup"));
+    });
+    const signup = ["v-signup", "v-setup", "v-finish", "v-done"].includes(id);
     $("#tab-login").setAttribute("aria-selected", String(!signup));
     $("#tab-signup").setAttribute("aria-selected", String(signup));
     document.title = (signup ? "Create account" : "Log in") + " · TALON INVESTIGATOR";
@@ -177,5 +181,81 @@
       show(a.id === "tab-signup" ? "v-signup" : "v-login");
     });
   }
-  show(location.pathname.startsWith("/signup") ? "v-signup" : "v-login");
+
+  // ---------------------------------------------------------------- Google and GitHub (backend/app/social.py)
+  const PROBLEMS = {
+    cancelled: "Sign-in was cancelled. Nothing was changed.",
+    expired: "That sign-in took too long or was opened in another browser. Try again.",
+    failed: "The sign-in did not work. Try again, or use your e-mail and password.",
+    email: "That account has no confirmed e-mail address. Confirm it there first, or sign up with your e-mail.",
+    other: "This e-mail already has an account made with the other button. Use that one.",
+    waiting: "Your account is waiting for approval by the project team.",
+    disabled: "This account cannot log in now. Ask the project team.",
+    busy: "Too many attempts. Try again in a minute.",
+    mails: "Too many codes were sent to your e-mail. Try again in an hour.",
+    mail: "We could not send the code to your e-mail. Try again in a few minutes.",
+  };
+  const start = location.pathname.startsWith("/signup") ? "v-signup" : "v-login";
+  const query = new URLSearchParams(location.search);
+  if (location.search) history.replaceState(null, "", location.pathname);
+  show(start);
+  if (Object.hasOwn(PROBLEMS, query.get("problem") || "")) say($("#v-login"), PROBLEMS[query.get("problem")]);
+
+  api("/auth/providers").then((r) => {
+    for (const a of document.querySelectorAll("[data-provider]")) a.hidden = !r.providers.includes(a.dataset.provider);
+    social = r.providers.length > 0;
+    if (social && (!$("#v-login").hidden || !$("#v-signup").hidden)) resizeCard(() => { $("#social").hidden = false; });
+  }).catch(() => {});
+
+  if (query.has("finish")) {
+    api("/auth/pending").then((p) => {
+      if (p.action === "code") { askCode(p); return; }
+      const view = p.action === "link" ? "v-link" : "v-finish";
+      sentTo(view, p.email);
+      for (const s of $("#" + view).querySelectorAll(".provider")) s.textContent = p.provider;
+      if (p.username) $("#f-name").value = p.username;
+      $("#f-invite").required = p.invite_only;
+      $("#f-invite-row").hidden = !p.invite_only;
+      show(view);
+    }).catch((err) => { show("v-login"); say($("#v-login"), err.message); });
+  }
+
+  // Google and GitHub are only the first step: the e-mailed code is always the second.
+  function askCode(r) {
+    ticket = r.ticket;
+    $("#l-code").otpReset();
+    say($("#v-code"), "");
+    sentTo("v-code", r.sent_to);
+    show("v-code");
+  }
+  // 401 here means the ten minutes are over: back to the first page with the reason.
+  async function lastStep(path, json) {
+    try { return await api(path, { method: "POST", json }); }
+    catch (err) {
+      if (err.status !== 401) throw err;
+      show("v-login"); say($("#v-login"), err.message); mood("error");
+      return null;
+    }
+  }
+  $("#v-finish").addEventListener("submit", (e) => {
+    e.preventDefault();
+    busy(e.currentTarget, async () => {
+      if (!$("#f-agree").checked) throw new Error("Please agree to the Terms and the Privacy Policy.");
+      const r = await lastStep("/auth/finish", { username: $("#f-name").value.trim(), accept_terms: true, invite: $("#f-invite").value.trim() });
+      if (!r) return;
+      if (r.status === "code") { askCode(r); return; }
+      $("#done-title").textContent = "Request sent";
+      $("#done-text").textContent = r.message;
+      $("#done-go").textContent = "Back to log in";
+      show("v-done");
+    });
+  });
+  $("#v-link").addEventListener("submit", (e) => {
+    e.preventDefault();
+    busy(e.currentTarget, async () => {
+      const r = await lastStep("/auth/link", { password: $("#k-pass").value });
+      $("#k-pass").value = "";
+      if (r) askCode(r);
+    });
+  });
 })();

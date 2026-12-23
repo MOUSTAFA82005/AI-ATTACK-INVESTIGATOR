@@ -19,6 +19,7 @@ defense.py - what to do about each attacker: the fix, the action, and a WAF rule
 See notebooks/12_defense.ipynb.
 """
 
+import ipaddress
 import json
 import re
 from collections import Counter
@@ -31,6 +32,7 @@ from sklearn.neighbors import NearestNeighbors
 
 from ml.attack_type import TYPES, is_code_injection
 from ml.detector import ROOT
+from ml.features import squeeze
 from ml.knowledge_base import KNOWLEDGE_BASE
 from ml.sessions import field_names, is_login_attempt
 from ml.stage import STAGES
@@ -72,7 +74,7 @@ def _users(rows):
         text = str(p or "").partition("?")[2] + "&" + str(b or "")
         try:
             obj = json.loads(b) if str(b or "").strip().startswith("{") else {}
-        except ValueError:
+        except (ValueError, RecursionError):
             obj = {}
         pairs = list(obj.items()) if isinstance(obj, dict) else []
         pairs += [kv.split("=", 1) for kv in text.split("&") if "=" in kv]
@@ -233,6 +235,21 @@ _DECODE = "t:none,t:urlDecodeUni,t:urlDecodeUni,t:removeComments"
 _TRAVERSAL = r'@rx (?i)(?:\.|%(?:25)*2e){2}(?:/|\\|%(?:25)*(?:2f|5c))'
 
 
+# People paste these lines into their server's settings, and the address, the page and the field names come
+# from the log, so an attacker can choose them. Only plain text goes into a rule: a page such as
+# '/x"<new line>SecRuleEngine Off' would otherwise switch the firewall off.
+_SAFE_PAGE = re.compile(r"/[A-Za-z0-9_./~@+=,:-]{0,300}")
+_SAFE_FIELD = re.compile(r"[A-Za-z0-9_.-]{1,64}")
+
+
+def rule_address(ip):
+    """The address when it is one real IP (no scope id: 'fe80::1%...' may hold any text), else None."""
+    try:
+        return None if "%" in str(ip) else str(ipaddress.ip_address(str(ip)))
+    except ValueError:
+        return None
+
+
 def waf_rules(ip, action, steps, rule_id=1000001):
     """
     ModSecurity / Nginx lines for one session. steps: {step: rows}. Lines starting with '#'
@@ -240,7 +257,8 @@ def waf_rules(ip, action, steps, rule_id=1000001):
     rule_id upwards (add_defense gives every session its own range of 10).
     """
     rules = []
-    if action == "block":
+    ip = rule_address(ip)
+    if action == "block" and ip:
         rules.append(
             f'SecRule REMOTE_ADDR "@ipMatch {ip}" "id:{rule_id},phase:1,deny,status:403,'
             f'log,msg:\'AI Attack Investigator: block attacker {ip}\'"'
@@ -249,6 +267,7 @@ def waf_rules(ip, action, steps, rule_id=1000001):
         rule_id += 1
     for step, rows in steps.items():
         page = Counter(str(p).split("?", 1)[0] for p in rows["path"]).most_common(1)[0][0]
+        page = page if _SAFE_PAGE.fullmatch(page) else None
         if step == "traversal":  # the attack is often inside the path itself
             rules.append(
                 f'SecRule REQUEST_URI|ARGS "{_TRAVERSAL}" "id:{rule_id},phase:2,deny,status:403,msg:\'path traversal\'"'
@@ -256,21 +275,26 @@ def waf_rules(ip, action, steps, rule_id=1000001):
             rules.append(f"# also enable OWASP CRS rule group {_CRS[step]}")
             rule_id += 1
         elif step in _OPERATOR:
-            fields = Counter(n for p, b in zip(rows["path"], rows["body"]) for n in field_names(p, b))
+            fields = Counter(n for p, b in zip(rows["path"], rows["body"]) for n in field_names(p, b) if _SAFE_FIELD.fullmatch(n))
             target = _TARGET.get(step) or "|".join(f"ARGS:{n}" for n, _ in fields.most_common(3)) or "ARGS"
-            rules.append(
-                f'SecRule REQUEST_FILENAME "@streq {page}" "id:{rule_id},phase:2,deny,status:403,'
-                f'chain,msg:\'{step} on {page}\'"\n    SecRule {target} "{_OPERATOR[step]}" "{_DECODE}"'
-            )
+            if page:
+                rules.append(
+                    f'SecRule REQUEST_FILENAME "@streq {page}" "id:{rule_id},phase:2,deny,status:403,'
+                    f'chain,msg:\'{step} on {page}\'"\n    SecRule {target} "{_OPERATOR[step]}" "{_DECODE}"'
+                )
+            else:  # the page name is not plain text: look for the attack on every page
+                rules.append(
+                    f'SecRule {target} "{_OPERATOR[step]}" "id:{rule_id},phase:2,deny,status:403,{_DECODE},msg:\'{step}\'"'
+                )
             if step in _CRS:
                 rules.append(f"# also enable OWASP CRS rule group {_CRS[step]}")
             rule_id += 1
-        elif step == "bruteforce":
+        elif step == "bruteforce" and page:
             rules.append(
                 "# nginx: limit_req_zone $binary_remote_addr zone=login:10m rate=5r/m;\n"
                 f"# nginx: location = {page} {{ limit_req zone=login burst=3 nodelay; }}"
             )
-        elif step == "enum":
+        elif step == "enum" and page:
             rules.append(
                 "# nginx: limit_req_zone $binary_remote_addr zone=objects:10m rate=30r/m;\n"
                 f"# nginx: location ^~ {page.rsplit('/', 1)[0] or page} "
@@ -301,7 +325,7 @@ def runs_code(path, body, type_pred):
     CGI query strings such as "?-f|test" were typed cmdi on ClarkNet and USask normal traffic."""
     if type_pred in CODE_EXEC_TYPES or is_code_injection(path, body):
         return True
-    return type_pred == "cmdi" and bool(_SHELL.search(_values(path, body)))
+    return type_pred == "cmdi" and bool(_SHELL.search(squeeze(_values(path, body))))
 
 
 def code_execution_sessions(req):

@@ -5,12 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Log in · TALON INVESTIGATOR</title>
 <link rel="icon" href="/static/img/icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/static/css/base.css?v=ink42">
-<link rel="stylesheet" href="/static/css/auth.css?v=ink42">
-<script src="/static/js/fx.js?v=ink42" defer></script>
-<script src="/static/js/falcon.js?v=ink42" defer></script>
-<script src="/static/js/ui.js?v=ink42" defer></script>
-<script src="/static/js/auth.js?v=ink42" defer></script>
+<link rel="stylesheet" href="/static/css/base.css?v=ink77">
+<link rel="stylesheet" href="/static/css/auth.css?v=ink77">
+<script src="/static/js/fx.js?v=ink77" defer></script>
+<script src="/static/js/falcon.js?v=ink77" defer></script>
+<script src="/static/js/ui.js?v=ink77" defer></script>
+<script src="/static/js/auth.js?v=ink77" defer></script>
 </head>
 <body>
 <div class="auth">
@@ -18,13 +18,14 @@
     <a class="brand" href="/">
       <img class="mark" src="/static/img/mark.svg" width="38" height="38" alt="">
       TALON INVESTIGATOR
+      <span class="beta-tag">Beta</span>
     </a>
     <div class="side-copy">
       <h1>Every attacker leaves a <span class="grad-text">trail</span> in the log.</h1>
       <p>Log in to upload a log, follow each visitor, and see what to block and fix.</p>
     </div>
     <ul class="side-facts">
-      <li><strong>Two-step login.</strong> Password, then a code sent to your e-mail.</li>
+      <li><strong>Two-step login.</strong> Every login needs a code sent to your e-mail.</li>
       <li><strong>Free to join.</strong> Create an account in a minute.</li>
       <li><strong>Private results.</strong> You only ever see your own investigations.</li>
     </ul>
@@ -82,6 +83,7 @@
         <div class="field" id="s-invite-row" hidden><label for="s-invite">Invite code</label>
           <input class="input" id="s-invite" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="64" placeholder="TALON-XXXX-XXXX"></div>
         <label class="check"><input type="checkbox" id="s-agree" required> <span>I agree to the <a href="/terms" target="_blank" rel="noopener">Terms</a> and the <a href="/privacy" target="_blank" rel="noopener">Privacy Policy</a>.</span></label>
+        <p class="beta-note">TALON is in beta: results can be wrong, so review them before you act.</p>
         <button class="btn btn-primary btn-wide" type="submit">Send the code</button>
         <div class="notice" role="alert" hidden></div>
       </form>
@@ -100,11 +102,44 @@
         <div class="notice" role="alert" hidden></div>
       </form>
 
+      <!-- First time with Google or GitHub: pick a user name -->
+      <form class="view" id="v-finish" novalidate hidden>
+        <h2>Almost there</h2>
+        <p class="hint"><span class="provider"></span> confirmed <b class="sent-to"></b>. Pick a user name, then we e-mail you a code.</p>
+        <div class="field"><label for="f-name">User name</label>
+          <input class="input" id="f-name" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" required maxlength="32"></div>
+        <div class="field" id="f-invite-row" hidden><label for="f-invite">Invite code</label>
+          <input class="input" id="f-invite" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="64" placeholder="TALON-XXXX-XXXX"></div>
+        <label class="check"><input type="checkbox" id="f-agree" required> <span>I agree to the <a href="/terms" target="_blank" rel="noopener">Terms</a> and the <a href="/privacy" target="_blank" rel="noopener">Privacy Policy</a>.</span></label>
+        <button class="btn btn-primary btn-wide" type="submit">Create account</button>
+        <div class="notice" role="alert" hidden></div>
+      </form>
+
+      <!-- The e-mail already has an account here: its password connects Google or GitHub, once -->
+      <form class="view" id="v-link" novalidate hidden>
+        <h2>You already have an account</h2>
+        <p class="hint">Type the password for <b class="sent-to"></b> to connect <span class="provider"></span>. We ask only once.</p>
+        <div class="field"><label for="k-pass">Password</label>
+          <input class="input" id="k-pass" type="password" autocomplete="current-password" required maxlength="512"></div>
+        <button class="btn btn-primary btn-wide" type="submit">Continue</button>
+        <div class="code-links"><button class="btn-link" type="button" data-back="v-login">Log in another way</button></div>
+        <div class="notice" role="alert" hidden></div>
+      </form>
+
       <!-- Sign up, done -->
       <div class="view" id="v-done" hidden>
         <h2 id="done-title">Account ready</h2>
         <p class="hint" id="done-text">Your e-mail is confirmed. You can log in now.</p>
         <a class="btn btn-primary btn-wide" id="done-go" href="/login">Log in now</a>
+      </div>
+
+      <!-- Google and GitHub: auth.js shows the ones the server has keys for -->
+      <div class="social" id="social" hidden>
+        <div class="or"><span>or</span></div>
+        <div class="social-row">
+          <a class="btn btn-social" href="/auth/google/start" data-provider="google" hidden><img src="/static/img/google.svg" width="18" height="18" alt="">Continue with Google</a>
+          <a class="btn btn-social" href="/auth/github/start" data-provider="github" hidden><img src="/static/img/github.svg" width="18" height="18" alt="">Continue with GitHub</a>
+        </div>
       </div>
     </div>
   </main>

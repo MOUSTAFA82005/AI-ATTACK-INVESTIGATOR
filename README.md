@@ -126,7 +126,7 @@ Set `AAI_SIGNUP_APPROVAL=1` if new accounts must be approved: `python -m backend
 Every account has a **plan** (see **Plans** below). New accounts start on Free; accounts made before plans existed become Pro. Change a plan with:
 
 ```powershell
-python -m backend.app.auth set-plan <user name or e-mail> pro      # free, pro or partner
+python -m backend.app.auth set-plan <user name or e-mail> pro      # free, pro, max or ultra
 ```
 
 ### 5. The lab (only for producing new training or test traffic)
@@ -172,17 +172,20 @@ The site has these pages:
 
 A result can be saved as JSON and opened again later.
 
-**Plans** (`backend/app/plans.py`). The business model of the report, enforced by the server. A plan is changed with the command above. Every plan runs the same models with the same thresholds; plans only limit how much an account uploads and keeps.
+**Plans** (`backend/app/plans.py`). The business model of the report, enforced by the server. A plan is changed with the command above. Every plan runs the same models with the same thresholds; plans decide what the report shows and keeps, never what is detected.
 
-Every plan has usage limits, Pro included. They work like the usage limits of AI assistants: two rolling windows, a number of logs in any 5 hours and in any 7 days. A log stops counting 5 hours (or 7 days) after it was analysed, so uses come back over time, and the app says when the next one frees up.
+Paid plans have no limit on analyses and nothing that resets by time, so an account under attack can always check its next log. Free has 10 analyses per calendar month (UTC), counted again on the 1st.
 
-| Plan | Price | Logs per 5 hours | Logs per 7 days | Largest log | Saved investigations |
+Paid plans are coming soon: there is no payment yet, every new account starts on Free, and TALON is free during the beta. The site shows the paid plans with a quiet "Coming soon" instead of a buy button, and the server's lock message says the same (`plans.upgrade_text`). Until payments exist, the owner can move an account with `set-plan`.
+
+| Plan | Price | Analyses | Largest log | Saved | Opens |
 |---|---|---|---|---|---|
-| Free | $0 a month | 5 | 20 | 5 MB | 10 |
-| Pro | $20 a month | 30 | 150 | 50 MB | 500 |
-| Partner | $100 a month | 100 | 500 | 50 MB | 500 (self-hosted; more sites and an API are planned) |
+| Free | $0 | 10 a month | 10 MB | nothing | attacks, attack types, attackers in the log, fixes |
+| Pro | $20 a month ($220 a year) | unlimited | 50 MB | unlimited | + stages and next step, block rules in every format (Nginx, Apache, iptables, ModSecurity), trusted addresses, download as JSON |
+| Max | $80 a month ($880 a year) | unlimited | 100 MB | unlimited | + Attackers page across logs, priority support |
+| Ultra | $200 a month ($2,200 a year) | unlimited | 200 MB | unlimited | + first in line when the server is busy, priority support, 20% reseller discount, early access to new models |
 
-The landing page has a Pricing section, the Account page shows the plan and the use of both windows, and an upload over a limit is refused with a clear message (429 with the wait, 413 or 409).
+The server takes the parts a plan does not open out of every result it sends (`plans.gate`, 402 on the trusted-list API), so they cannot be read through the API either; saved results are kept whole and shown as the current plan allows. Old `partner` accounts became `ultra`. Fair use instead of limits: one analysis at a time per account (a second one waits for its turn), and an account sending more than 10 logs a minute is slowed down and logged, never refused. 200 MB logs still need a load test on the real server.
 
 Security of the site itself:
 

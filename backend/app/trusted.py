@@ -15,6 +15,7 @@ import ipaddress
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
+from backend.app import plans
 from backend.app.auth import get_auth, require_user
 
 router = APIRouter()
@@ -94,6 +95,7 @@ def list_trusted(user=Depends(require_user)):
 
 @router.post("/api/trusted", status_code=201)
 def add_trusted(body: TrustedIn, user=Depends(require_user)):
+    plans.require(user, "trusted")  # Pro and above; listing and removing stay open on every plan
     store = get_auth().store
     try:
         address = normal_address(body.address)

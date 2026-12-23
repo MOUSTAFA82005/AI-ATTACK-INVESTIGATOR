@@ -36,6 +36,7 @@ SUBJECTS = {
     "changed": "Your password was changed",
     "email": "Your code to change the e-mail address",
     "email_changed": "The e-mail address of your account was changed",
+    "linked": "A new way to log in was connected to your account",
 }
 LINES = {
     "login": "Use this code to finish logging in.",
@@ -54,9 +55,13 @@ LINES = {
         "The e-mail address of your account was just changed to another address, and codes now go there. "
         "If you did not do this, ask the project team to lock the account now."
     ),
+    "linked": (
+        "Google or GitHub sign-in was just connected to your account. "
+        "If you did not do this, change your password now and disconnect it on the Account page."
+    ),
 }
 # Purposes that carry no code: the e-mail only tells the owner that something happened.
-NOTICES = {"exists", "changed", "email_changed"}
+NOTICES = {"exists", "changed", "email_changed", "linked"}
 
 
 TITLES = {
@@ -67,6 +72,7 @@ TITLES = {
     "changed": "Your password was changed",
     "email": "Confirm your new e-mail",
     "email_changed": "Your e-mail was changed",
+    "linked": "New sign-in connected",
 }
 LOGO = Path(__file__).with_name("assets") / "mail-logo.png"
 

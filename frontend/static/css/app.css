@@ -82,14 +82,7 @@
        font-size: 13px; line-height: 1.4; box-shadow: 0 8px 24px rgba(0, 0, 0, .25); max-width: 260px; }
 
 /* Risk level stacked bar */
-.stack { display: flex; height: 14px; border-radius: 7px; overflow: hidden; gap: 2px; background: var(--surface-2); }
-.stack span { animation: grow 1.1s var(--ease) both; transform-origin: 0 50%; }
-.stack span { display: block; height: 100%; }
-.legend { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 14px; font-size: 13.5px; }
-.legend span { display: inline-flex; align-items: center; gap: 7px; }
-.legend i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
 .lv-critical-bg { background: var(--lv-critical); } .lv-high-bg { background: var(--lv-high); } .lv-medium-bg { background: var(--lv-medium); }
-.lv-low-bg { background: var(--lv-low); } .lv-none-bg { background: var(--lv-none); }
 
 /* Tables */
 .table-wrap { overflow-x: auto; margin: 0 -24px; padding: 0 24px; }
@@ -259,7 +252,6 @@ dl.facts dd { margin: 0; }
 .collapse { color: var(--muted); flex: none; }
 .collapse svg { transition: transform .3s var(--ease); }
 .side-label { font-size: 11.5px; letter-spacing: .1em; text-transform: uppercase; color: var(--ink-muted, #5e6e71); padding: 6px 12px 4px; white-space: nowrap; }
-.side-nav .ico-line { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 .side-nav svg { flex: none; }
 .side-nav .count { margin-left: auto; font-size: 12px; font-variant-numeric: tabular-nums; padding: 2px 8px; border-radius: 999px;
   background: rgba(236, 243, 242, .06); border: 1px solid var(--line); color: var(--muted); }
@@ -435,20 +427,26 @@ dl.facts dd { margin: 0; }
 .account { align-items: stretch; }
 .account-col { display: grid; gap: 20px; grid-template-rows: auto 1fr; min-width: 0; }
 .plan-panel { grid-column: 1 / -1; }
-/* Inside the wide plan card: usage on the left, what the plan includes on the right */
-.plan-body { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 4px 48px; align-items: start; }
-.plan-body > .plan-head, .plan-body > .note { grid-column: 1 / -1; }
-/* "What you get": no box, a thin line on its left, link at the bottom (option 1) */
-.plan-body > .plan-includes { align-self: stretch; display: flex; flex-direction: column; justify-content: space-between;
-  gap: 16px; border-left: 1px solid var(--line); padding: 2px 0 2px 32px; }
 .plan-all { font-size: 13.5px; }
-@media (max-width: 900px) { .plan-body > .plan-includes { border-left: 0; padding-left: 0; border-top: 1px solid var(--line); padding-top: 16px; } }
 .plan-includes-title { margin: 0 0 14px; font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
-.plan-includes .plan-features { margin: 0; gap: 12px; color: var(--text); }
-@media (max-width: 900px) { .plan-body { grid-template-columns: minmax(0, 1fr); } }
-.trusted-form { max-width: 860px; }
-.trusted-row { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) auto; gap: 12px; align-items: end; }
-.trusted-row .btn { white-space: nowrap; min-height: 46px; }
+@media (min-width: 1181px) {
+  .account.tabbed.account-settings { align-items: stretch; }
+  .account-settings .account-col { display: flex; flex-direction: column; }
+  .account-settings .account-col > .panel:last-child { flex: 1 0 auto; }
+  /* the shorter card spreads its lines a little, so both cards end full */
+  .account-settings .account-col > .panel:last-child { display: flex; flex-direction: column; }
+  .account-settings .account-col > .panel:last-child > .form-stack { flex: 1; justify-content: space-between; align-content: space-between; }
+}
+.trusted-panel .panel-head { margin-bottom: 6px; }
+.trusted-panel .panel-head h2 { font-size: 15px; }
+.trusted-panel > .note { margin: 0 0 16px; }
+.trusted-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 12px; align-items: end; }
+.trusted-row .input, .trusted-row .btn { height: 44px; min-height: 44px; }
+.trusted-row .btn { white-space: nowrap; }
+.trusted-empty { margin: 16px 0 0; padding: 14px 0 0; border-top: 1px solid var(--line); }
+.trusted-empty[hidden] { display: none; }
+.trusted-panel .table-wrap { margin-top: 14px; max-height: 190px; overflow: auto; }
+.trusted-panel .table-wrap[hidden] { display: none; }
 @media (max-width: 700px) { .trusted-row { grid-template-columns: minmax(0, 1fr); } }
 /* Account: the password form uses the whole width of its card */
 .password-panel { display: flex; flex-direction: column; }
@@ -469,11 +467,17 @@ dl.facts dd { margin: 0; }
 /* ------------------------------------------------------------ plans */
 .plan-free { background: rgba(236, 243, 242, .08); color: var(--text); border: 1px solid var(--line); }
 .plan-pro { background: var(--grad); color: #0e0f12; }
-.plan-partner { background: rgba(236, 243, 242, .16); color: #ecf3f2; border: 1px solid rgba(236, 243, 242, .4); }
+.plan-max { background: rgba(236, 243, 242, .16); color: #ecf3f2; border: 1px solid rgba(236, 243, 242, .4); }
+.plan-ultra { background: #0e0f12; color: #ecf3f2; border: 1px solid #ecf3f2; box-shadow: inset 0 0 0 1px rgba(236, 243, 242, .25); }
+.plan-line.plan-out { color: var(--threat); }
+/* a part of the report the plan does not open (plans.gate): what it is and where to get it */
+.lock { border: 1px dashed var(--line-strong); border-radius: 12px; padding: 16px 18px; background: var(--surface-2); display: grid; gap: 8px; justify-items: start; }
+.lock-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.lock-head .badge { font-size: 11.5px; }
+.lock-icon { font-size: 15px; filter: grayscale(1); opacity: .8; }
+.lock p { margin: 0; max-width: 40em; }
 .plan-line { margin: 14px 0 0; font-size: 13.5px; color: var(--muted); display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.plan-head { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; flex-wrap: wrap; }
 .usage { display: grid; gap: 6px; min-width: 160px; }
-.usage-top { font-size: 13.5px; display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .usage-track { height: 6px; border-radius: 999px; background: rgba(236, 243, 242, .08); overflow: hidden; }
 .usage-fill { height: 100%; border-radius: 999px; background: var(--grad); }
 .usage-fill.full { background: #e5484d; }
@@ -591,3 +595,256 @@ label.check.setting { align-items: center; gap: 8px; color: var(--text); font-si
 .side-nav a[aria-current="page"] svg { color: var(--c-eye); }
 .case-tabs a[aria-current="page"] { background: rgba(229, 72, 77, .14); color: #ff8a8e; }
 .lv-critical { color: #fff; background: var(--c-crimson); }
+.blocklist { margin-bottom: 22px; display: grid; gap: 10px; }
+.blocklist .codebox { max-height: 220px; overflow: auto; margin: 0; }
+.seen-in summary { cursor: pointer; }
+.seen-in { position: relative; }
+.seen-in ul { list-style: none; margin: 6px 0 0; padding: 10px 12px; display: grid; gap: 6px; text-align: left; white-space: nowrap;
+  position: absolute; right: 0; z-index: 5; background: var(--surface-solid); border: 1px solid var(--line-strong); border-radius: 10px; box-shadow: 0 12px 30px rgba(0, 0, 0, .45); }
+.center { text-align: center; }
+p.beta-note { margin-top: 22px; }
+
+/* ---- site update v3 (sign-in, landing bar and hero, phones): kept last so the phone rules win ---- */
+.notif-panel { background: #18191d; }   /* solid: the page must not show through it */
+/* ---------- phones ---------- */
+@media (max-width: 860px) {
+  .topbar { row-gap: 18px; }
+  .icon-btn { min-width: 40px; min-height: 40px; }
+  .panel-head { flex-wrap: wrap; gap: 4px 12px; }
+  .case-tabs { border-radius: 22px; }
+  .seg button { min-height: 38px; }
+  .trend text { font-size: 20px; }   /* the chart is drawn at 640 wide and shrinks with the screen */
+  .panel-head input[type="search"] { flex: 1 1 100%; width: 100%; max-width: none; }
+  .logcell > div { min-width: 0; overflow-wrap: anywhere; }
+  table.t:not(.timeline):not(.sessions) th { white-space: normal; vertical-align: bottom; }
+  table.t td .btn-small { padding-left: 11px; padding-right: 11px; }
+  .star { min-width: 40px; min-height: 40px; }
+  table.t:not(.timeline):not(.sessions) { font-size: 13.5px; }
+  table.t:not(.timeline):not(.sessions) :is(th, td) { padding-left: 6px; padding-right: 6px; }
+  table.t:not(.timeline):not(.sessions) :is(th, td):first-child { padding-left: 0; }
+  table.t:not(.timeline):not(.sessions) :is(th, td):last-child { padding-right: 0; }
+  /* Requests: a card per request. First line time, visitor, status and score; then the request on the full width; then why. */
+  table.timeline, table.timeline tbody { display: block; width: 100%; }
+  table.timeline thead { display: none; }
+  table.timeline tr { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; padding: 12px; border-bottom: 1px solid var(--line); }
+  table.timeline tr.attack { background: var(--threat-soft); }
+  table.timeline tr.attack td { background: none; }
+  table.timeline tr > td, table.timeline tr > td:first-child { display: block; width: auto; min-width: 0; padding: 0; border: 0; }
+  table.timeline tr > td.req { order: 2; flex: 1 1 100%; overflow-wrap: anywhere; }
+  table.timeline tr > td.num { margin-left: auto; }
+  table.timeline tr > td.num::before { content: "score "; color: var(--muted); }
+  table.timeline tr > td.num + td { order: 3; flex: 1 1 100%; }
+  table.timeline tr > td.hide-sm { display: none; }
+  table.timeline tr > td[colspan] { flex: 1 1 100%; }
+  /* Investigations: the log name gets its own line */
+  table.history, table.history tbody { display: block; }
+  table.history thead { display: none; }
+  table.history tr { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 14px 0; border-bottom: 1px solid var(--line); }
+  table.history tr:last-child { border-bottom: 0; }
+  table.t.history tr > td { display: block; padding: 0; border: 0; text-align: left; }
+  table.t.history tr > td:first-child { flex: 1 1 100%; }
+  table.t.history tr > td.hide-sm { display: none; }
+  table.t.history tr > td:nth-child(3)::after { content: " requests"; color: var(--muted); }
+  table.t.history tr > td:nth-child(4)::after { content: " attacks"; color: var(--muted); }
+  table.t.history tr > td:last-child { margin-left: auto; }
+  /* Solid, so the page does not show through the open menu */
+  .side { background: #18191d; }
+}
+
+/* Your plan (Account): name and what it is for, three facts in a row, then what you get */
+.plan-body { display: block; }
+.plan-top { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 6px 24px; }
+.plan-name { margin: 0; font-family: var(--display); font-weight: 700; font-stretch: 88%; font-size: 30px; line-height: 1.15; letter-spacing: -.02em; }
+.plan-for { margin: 4px 0 0; color: var(--muted); font-size: 15px; }
+.plan-facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 20px 0 0; border: 1px solid var(--line); border-radius: var(--r-m); }
+.plan-facts > div { padding: 14px 18px; border-left: 1px solid var(--line); min-width: 0; }
+.plan-facts > div:first-child { border-left: 0; }
+.plan-facts dt { color: var(--muted); font-size: 13.5px; }
+.plan-facts dd { margin: 4px 0 0; font-size: 18px; font-weight: 600; }
+.plan-facts .usage { margin-top: 8px; }
+.plan-facts .plan-resets { margin: 6px 0 0; }
+.plan-panel .plan-includes-title { margin: 22px 0 12px; }
+.plan-panel .plan-features { margin: 0; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 32px; color: var(--text); }
+.plan-soon { margin: 20px 0 0; padding-top: 16px; border-top: 1px solid var(--line); color: var(--muted); font-size: 14px; }
+@media (max-width: 640px) {
+  .plan-facts, .plan-panel .plan-features { grid-template-columns: minmax(0, 1fr); }
+  .plan-facts > div { border-left: 0; border-top: 1px solid var(--line); display: flex; align-items: baseline; justify-content: space-between; gap: 6px 16px; flex-wrap: wrap; }
+  .plan-facts > div:first-child { border-top: 0; }
+  .plan-facts dd { margin: 0; font-size: 16px; }
+  .plan-facts .usage, .plan-facts .plan-resets { flex: 1 1 100%; margin: 0; }
+}
+
+/* Small format switches (block list, settings): the track ends right after the last choice */
+.seg.small { width: fit-content; max-width: 100%; align-self: flex-start; justify-self: start; }
+
+/* Fixes tab: block list and WAF rules in one card, both boxes the same look and height, each scrolls inside */
+.rules-card { display: grid; gap: 28px; min-width: 0; }
+.rules-card .blocklist { margin-bottom: 0; }
+.rules-card .waf-part { display: grid; gap: 10px; min-width: 0; }
+.rules-card .waf-part .rules-head, .rules-card .blocklist .rules-head { margin: 0; }
+.rules-card .waf-part .note { margin: 0; }
+.rules-card .codebox { max-height: 260px; overflow: auto; overscroll-behavior: contain; margin: 0; white-space: pre; }
+@media (max-width: 640px) { .seg.small { border-radius: 16px; } }  /* five choices wrap to two rows on a phone */
+
+/* The changing falcon word while an investigation runs: fixed height, so nothing moves when it changes */
+.scan-text { display: grid; justify-items: center; gap: 4px; text-align: center; }
+.scan-word { font-size: 16px; font-weight: 600; color: var(--text); line-height: 24px; height: 24px; white-space: nowrap; transition: opacity .2s ease; }
+.scan-word.out { opacity: 0; }
+.scan-sub { font-size: 13px; color: var(--muted); line-height: 18px; }
+.scan-sub[hidden] { display: none; }
+.calm .scan-word { transition: none; }
+@media (prefers-reduced-motion: reduce) { .scan-word { transition: none; } }
+
+/* New investigation: the model picker above the mode cards (the same dropdown as Settings) */
+.model-pick { display: grid; gap: 6px; justify-items: start; margin-bottom: 4px; }
+.model-pick .set-label { margin: 0; }
+.dd-list li .dd-note { display: block; font-size: 12.5px; font-weight: 400; color: var(--muted); margin-top: 2px; }
+
+/* Quick access: shortcuts between Workspace and Recent, same look as the Recent links */
+.side-quick { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1px; }
+.side-quick[hidden], .quick-links[hidden] { display: none; }
+.quick-links { display: grid; gap: 1px; }
+.side-quick a { display: flex; align-items: center; gap: 10px; padding: 7px 12px; border-radius: var(--r-s); color: var(--muted); text-decoration: none; font-size: 13.5px; }
+.side-quick a svg { flex: none; }
+.side-quick a:hover { background: rgba(236, 243, 242, .06); color: var(--text); }
+.side-quick a[aria-current="page"] { background: rgba(236, 243, 242, .14); color: var(--text); }
+.side-quick .rname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.side-quick .rnum { font: 12px var(--mono); color: var(--muted); }
+.quick-fold { border: 0; background: none; padding: 4px 6px; margin: -4px -6px; cursor: pointer; color: var(--muted); border-radius: 6px; line-height: 0; }
+.quick-fold:hover { color: var(--text); background: rgba(236, 243, 242, .06); }
+.quick-fold:focus-visible { outline: none; box-shadow: var(--focus); }
+.quick-fold .dd-arrow { display: inline-block; transform: rotate(45deg); margin: -3px 0 0; transition: transform .2s; }
+.quick-fold[aria-expanded="false"] .dd-arrow { transform: rotate(-45deg); margin: 0 2px 0 0; }
+.rules-card { scroll-margin-top: 96px; }
+@media (min-width: 861px) { .shell.slim .side-quick { display: none; } }
+/* Beta tag on the TALON line of the sidebar: 8px after TALON (the space before it is about 6px) */
+.brand-name .beta-tag { margin-left: 3px; top: -1.5px; }
+
+/* Tables: rows centred on one line with their badges and buttons; the visitor filter wide enough for its hint */
+@media (min-width: 701px) {
+  table.t.history td, table.t.sessions > tbody > tr > td:not([colspan]) { vertical-align: middle; }
+  table.t.history :is(th, td):last-child { padding-right: 0; }
+  .search[aria-label="Filter visitors"] { width: 270px; }
+}
+.side-recent a[hidden] { display: none; }
+
+/* Account, Profile: activity as a strip of three numbers across the top, then two columns, then Connected sign-in
+   across the bottom; no card is stretched to look equal (that left empty space inside them) */
+.kpis.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.kpis.three .kpi { border-top: 0; }
+.account > .account-wide { grid-column: 1 / -1; }
+.account-facts .note { margin: 18px 0 0; }
+.devices-row { display: flex; align-items: center; justify-content: space-between; gap: 20px; }
+.devices-row .note { margin: 0; }
+.devices-row .btn { flex: none; }
+.connected-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; }
+.connected-row .field { flex: 0 1 320px; }
+.connected-row .btn { min-height: 46px; }
+@media (min-width: 1181px) {
+  .account.tabbed.account-profile { align-items: stretch; }
+  .account-profile .account-col { display: flex; flex-direction: column; }
+  .account-profile .account-facts { flex: 1 0 auto; display: flex; flex-direction: column; }
+  .account-facts .facts { flex: 1; align-content: space-between; }
+}
+@media (max-width: 700px) {
+  .kpis.three .kpi { padding: 14px 12px; border-left: 1px solid var(--line); }
+  .kpis.three .kpi:first-child { border-left: 0; }
+  .kpis.three .kpi-v { font-size: 26px; }
+  .kpis.three .kpi-s { display: none; }
+  .devices-row { flex-direction: column; align-items: stretch; gap: 14px; }
+  .connected-row .field, .connected-row .btn { flex: 1 1 100%; }
+}
+
+/* Attackers: block list card at full width and as tall as its content, then the visitors table at full width */
+.block-card { display: grid; gap: 10px; }
+.block-head { display: flex; align-items: center; justify-content: space-between; gap: 12px 16px; flex-wrap: wrap; }
+.block-head h2 { margin: 0; }
+.block-card p { margin: 0; }
+.block-card .codebox { max-height: 180px; overflow: auto; overscroll-behavior: contain; margin: 4px 0 0; }
+.attackers-table > tbody > tr > td { vertical-align: middle; }
+.attackers-table > tbody > tr:has(details[open]) > td { vertical-align: top; }
+.attackers-table th.att-types { width: 40%; }
+.attackers-table tr[hidden] { display: none; }
+.show-more { display: flex; justify-content: center; margin-top: 16px; }
+
+/* Fixes and rules: the rules card keeps its own height; on wide screens it stays in view while the fixes scroll */
+.fixes-grid { align-items: start; }
+.fixes-grid:not(:has(.rules-card)) { align-items: stretch; }   /* both locked: two short cards that end on one line */
+.fixes-grid:not(:has(.rules-card)) .lock { height: 100%; align-content: start; }
+@media (min-width: 1181px) { .fixes-grid > .rules-side { position: sticky; top: 16px; } }
+.fixes-grid > .rules-side.no-stick { position: static; }
+@media (min-width: 1181px) { .rules-side .rules-card .codebox { max-height: 170px; } }
+/* Search: the log list and the visitor list one under the other, each at full width (no card stretched beside a long list) */
+#view .grid.search-grid { grid-template-columns: minmax(0, 1fr); }
+
+/* A header row with a title on the left and a format switch plus a button on the right (block lists, WAF rules):
+   one line, everything centred, switch and button the same 36px height, 12px apart */
+.tool-row { display: flex; align-items: center; justify-content: space-between; gap: 10px 16px; flex-wrap: wrap; margin: 0 0 12px; }
+.tool-row > h2, .tool-row > h3 { margin: 0; line-height: 1.3; }
+.tool-set { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.tool-set .seg.small { margin: 0; height: 36px; box-sizing: border-box; align-items: center; align-self: center; }
+.tool-set .seg.small button { padding-top: 0; padding-bottom: 0; height: 28px; min-height: 0; }
+.tool-set > .btn { height: 36px; min-height: 36px; box-sizing: border-box; padding-top: 0; padding-bottom: 0; display: inline-flex; align-items: center; }
+@media (max-width: 640px) {
+  .tool-row { flex-direction: column; align-items: stretch; }
+  .tool-set { flex-direction: column; align-items: stretch; gap: 10px; }
+  .tool-set .seg.small { height: auto; }
+  .tool-set .seg.small button { height: 30px; }
+  .tool-set > .btn { width: 100%; justify-content: center; }
+}
+.rules-card .blocklist .tool-row, .rules-card .waf-part .tool-row { margin: 0 0 12px; }
+.block-card .tool-row { margin: 0; }
+.tool-set .seg.small { height: auto; min-height: 36px; }
+.rules-card .blocklist > .seg.small { margin: 0 0 12px; }
+
+/* Overview and report Summary: cards in one row end on the same line and their content fills them */
+@media (min-width: 1181px) {
+  .grid-2 > .panel, .grid-2e > .panel { display: flex; flex-direction: column; }
+  .grid-2 > .panel > .hbars, .grid-2e > .panel > .hbars { flex: 1; align-content: space-between; }
+  .grid-2 > .panel > .hbars.few, .grid-2e > .panel > .hbars.few { align-content: start; }
+  .grid-2 > .panel > .trend { flex: 1; display: flex; flex-direction: column; justify-content: space-between; }
+  .grid-2 > .panel > .lock { flex: 1; align-content: center; }
+  /* four rows or more share the card's height; fewer keep their own (one row would become a giant one) */
+  .grid-2 > .panel > .table-wrap:has(tbody > tr:nth-child(4)) { flex: 1; }
+  .grid-2 > .panel > .table-wrap > table.t:has(tbody > tr:nth-child(4)) { height: 100%; }
+  .grid-2 > .panel > .table-wrap > table.t td { vertical-align: middle; }
+}
+.hbars .hbar-fill.lv-critical-bar { background: var(--c-crimson); }
+.hbars .hbar-fill.lv-high-bar { background: var(--c-eye); }
+.hbars .hbar-fill.lv-medium-bar { background: var(--c-orange); }
+.hbars .hbar-fill.lv-low-bar { background: var(--muted); }
+.hbars .hbar-fill.zero { min-width: 0; }
+
+/* The user box: avatar, then name and plan as two lines centred on it; one link to the plan tab (log out stays apart) */
+.who-link { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; color: inherit; text-decoration: none; border-radius: var(--r-s); }
+.who-link:hover .who-name { color: var(--text); }
+.who-link:focus-visible { outline: none; box-shadow: var(--focus); }
+.who-text { flex: 1; min-width: 0; display: grid; gap: 1px; text-align: left; }
+.who-text .who-name { flex: none; line-height: 18px; }
+.who-plan { font-size: 12.5px; line-height: 16px; height: 16px; color: var(--muted); white-space: nowrap; }
+@media (min-width: 861px) { .shell.slim .who-link { flex: none; justify-content: center; } }
+
+/* Quick access, locked on this plan: muted, with the lock and the plan that includes it */
+.side-quick a.locked { color: var(--faint); }
+.side-quick a.locked:hover { color: var(--muted); }
+.side-quick a.locked .lock-icon { font-size: 11px; }
+.side-quick a.locked .badge { font-size: 10.5px; padding: 1px 7px; }
+
+/* The card a Quick access link leads to: its edge lights up teal once, about 1.8 s (no layout change: border colour and shadow only) */
+@keyframes arrive {
+  0% { border-color: var(--glass-edge); box-shadow: var(--glass-shadow); }
+  12%, 55% { border-color: var(--c-teal); box-shadow: 0 0 0 1px var(--c-teal), 0 0 22px 2px rgba(62, 159, 176, .35); }
+  100% { border-color: var(--glass-edge); box-shadow: var(--glass-shadow); }
+}
+.panel.arrived { animation: arrive 1.8s ease-out 1; }
+.panel.arrived-still { border-color: var(--c-teal); box-shadow: 0 0 0 1px var(--c-teal); }
+h2.arrive-focus:focus { outline: none; }
+/* Locked links in the sidebar: every lock and every plan tag on one vertical line (fixed widths, same gap) */
+.side-quick a.locked { gap: 10px; }
+.side-quick a.locked .lock-icon { flex: none; width: 14px; text-align: center; line-height: 1; margin-left: auto; }
+.side-quick a.locked .badge { flex: none; width: 42px; box-sizing: border-box; padding: 1px 0; text-align: center; justify-content: center; margin-left: -4px; }
+/* The link under a short list on Overview: fills the card down to its neighbour's edge */
+.next-step { flex: 1 0 auto; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 76px; margin-top: 12px;
+  padding: 14px; border: 1px dashed var(--line-strong); border-radius: 12px; color: var(--text); text-align: center; text-decoration: none; transition: border-color .2s, background .2s; }
+.next-step strong { font-weight: 600; }
+.next-step:hover, .next-step:focus-visible { border-color: var(--accent); background: var(--accent-soft); }

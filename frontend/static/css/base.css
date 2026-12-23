@@ -126,7 +126,6 @@ code, .mono { font-family: var(--mono); font-size: .92em; }
 /* Forms */
 .field { display: grid; gap: 6px; }
 .field label { font-size: 14px; font-weight: 500; }
-.field .help { font-size: 13px; color: var(--muted); }
 .input { width: 100%; padding: 12px 14px; border: 1px solid var(--line-strong); border-radius: var(--r-m);
          background: rgba(9, 10, 12, .45); color: var(--text); font: 400 16px/1.3 var(--sans);
          box-shadow: inset 0 1px 2px rgba(0, 0, 0, .3); transition: border-color .2s, box-shadow .2s, background .2s; }
@@ -292,3 +291,32 @@ input[type="checkbox"]:focus-visible, input[type="radio"]:focus-visible { box-sh
 ::-webkit-scrollbar-thumb { background: rgba(236, 243, 242, .14); border-radius: 8px; border: 2px solid transparent; background-clip: padding-box; }
 ::-webkit-scrollbar-thumb:hover { background-color: rgba(236, 243, 242, .28); }
 ::-webkit-scrollbar-button { display: none; height: 0; width: 0; }
+
+/* Beta: a quiet outline tag beside the name, and one short note (landing, sign-up, under each report) */
+.beta-tag { display: inline-block; vertical-align: middle; margin-left: 8px; padding: 1px 7px; border: 1px solid var(--line-strong);
+  border-radius: 999px; color: var(--muted); font: 600 10px/1.5 var(--mono, ui-monospace, monospace); letter-spacing: .08em;
+  text-transform: uppercase; white-space: nowrap; }
+.beta-line { margin: 14px 0 0; color: var(--muted); font-size: 13.5px; max-width: 560px; }
+.beta-note { margin: 10px 0 14px; color: var(--muted); font-size: 12.5px; line-height: 1.5; }
+.beta-note .beta-tag { margin: 0 4px 0 0; }
+/* Paid plans are not on sale yet: a quiet, non-clickable "Coming soon" */
+.btn-soon, .btn-soon:hover { cursor: default; color: var(--muted); border-color: var(--line); background: transparent; pointer-events: none; }
+.soon { color: var(--muted); font-size: 13px; }
+
+/* ---- site update v3 (sign-in, landing bar and hero, phones): kept last so the phone rules win ---- */
+/* Phones: Safari zooms the whole page when a field has text under 16px, and fingers need taller buttons. */
+@media (max-width: 860px) {
+  input:not([type="checkbox"]):not([type="radio"]), select, textarea { font-size: 16px !important; }
+  .btn-small { min-height: 40px; }
+}
+
+/* Beta tag, measured. The word is a drawing of the same letters (img/beta-word.svg), because text sat a pixel low on
+   Windows, where the font is rounded differently. The page still holds the word itself, for screen readers.
+   --tag is the height and --word the height of the letters; both odd or both even keeps the space above and below equal. */
+.beta-tag.beta-tag { --tag: 17px; --word: 7px; display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box;
+  height: var(--tag); padding: 0 6px; font-size: 0; line-height: 0; letter-spacing: 0; vertical-align: middle; position: relative; }
+.beta-tag::before { content: ""; flex: none; height: var(--word); width: calc(var(--word) * 3.636); background: currentColor;
+  -webkit-mask: url(../img/beta-word.svg) center / 100% 100% no-repeat; mask: url(../img/beta-word.svg) center / 100% 100% no-repeat; }
+/* Beta tag at the start of the note line (under each report): 10px before the text, centred on its capitals,
+   and on the first line when the note wraps */
+.beta-note .beta-tag.beta-tag { --tag: 14px; --word: 6px; margin: 0 10px 0 0; padding: 0 5px; vertical-align: middle; top: -1.5px; }

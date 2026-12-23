@@ -1,0 +1,28 @@
+/* The first-visit tour (js/tour.js): everything goes dark except the part being explained. */
+.tour { position: fixed; inset: 0; z-index: 90; opacity: 0; transition: opacity .25s; }
+.tour.in { opacity: 1; }
+.tour-ring { position: fixed; border-radius: 14px; border: 2px solid var(--c-teal); pointer-events: none;
+  box-shadow: 0 0 0 200vmax rgba(8, 9, 11, .78), 0 0 0 5px rgba(62, 159, 176, .16), 0 0 34px rgba(62, 159, 176, .38);
+  transition: left .45s var(--ease), top .45s var(--ease), width .45s var(--ease), height .45s var(--ease); }
+.tour-ring.none { border-color: transparent; box-shadow: 0 0 0 200vmax rgba(8, 9, 11, .78); }
+.tour-card { position: fixed; width: min(340px, calc(100vw - 24px)); padding: 20px 22px 18px; border-radius: var(--r-xl);
+  background: #1b1c21; border: 1px solid var(--line-strong); box-shadow: 0 24px 60px rgba(0, 0, 0, .55);
+  transition: left .45s var(--ease), top .45s var(--ease); }
+.tour-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+.tour-head .falcon.land { animation: tour-land .55s var(--ease); }
+@keyframes tour-land { from { transform: translate(-14px, -20px) rotate(-14deg); opacity: 0; } to { transform: none; opacity: 1; } }
+.tour-count { font: 500 12.5px var(--mono); color: var(--muted); }
+.tour-card h2 { margin: 0 0 6px; font: 650 21px/1.25 var(--display); font-stretch: 90%; }
+.tour-card h2:focus { outline: none; box-shadow: none; }
+.tour-card p { margin: 0; color: var(--muted); font-size: 15px; line-height: 1.55; }
+.tour-dots { display: flex; gap: 6px; margin: 18px 0 16px; }
+.tour-dots i { width: 6px; height: 6px; border-radius: 6px; background: var(--line-strong); transition: width .3s var(--ease), background .3s; }
+.tour-dots i.past { background: rgba(62, 159, 176, .55); }
+.tour-dots i.on { width: 22px; background: var(--c-teal); }
+.tour-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 40px; }
+.tour-skip { padding: 8px 0; background: none; border: 0; color: var(--muted); font: 500 14px var(--sans); cursor: pointer; }
+.tour-skip:hover { color: var(--text); text-decoration: underline; text-underline-offset: 3px; }
+.tour-skip:focus-visible { outline: none; box-shadow: var(--focus); border-radius: var(--r-s); }
+.tour-skip[hidden] { display: block; visibility: hidden; }
+.tour-go { display: flex; gap: 8px; margin-left: auto; }
+@media (max-width: 420px) { .tour-card { padding: 18px 18px 16px; } }

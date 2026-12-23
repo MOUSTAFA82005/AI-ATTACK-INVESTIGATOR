@@ -7,11 +7,11 @@
 <title>TALON INVESTIGATOR · Find the attacks in your web logs</title>
 <meta name="description" content="Upload a web server access log. TALON INVESTIGATOR finds the attacks, follows each attacker, and tells you what to block and how to fix it.">
 <link rel="icon" href="/static/img/icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/static/css/base.css?v=ink42">
-<link rel="stylesheet" href="/static/css/landing.css?v=ink42">
-<script src="/static/js/fx.js?v=ink42" defer></script>
-<script src="/static/js/falcon.js?v=ink42" defer></script>
-<script src="/static/js/landing.js?v=ink42" defer></script>
+<link rel="stylesheet" href="/static/css/base.css?v=ink77">
+<link rel="stylesheet" href="/static/css/landing.css?v=ink77">
+<script src="/static/js/fx.js?v=ink77" defer></script>
+<script src="/static/js/falcon.js?v=ink77" defer></script>
+<script src="/static/js/landing.js?v=ink77" defer></script>
 </head>
 <body>
 <div class="progress-bar" id="progress" aria-hidden="true"></div>
@@ -21,6 +21,7 @@
     <a class="brand" href="/">
       <img class="mark" src="/static/img/mark.svg" width="38" height="38" alt="">
       <span>TALON INVESTIGATOR</span>
+      <span class="beta-tag">Beta</span>
     </a>
     <div class="nav-links">
       <a href="#how">How it works</a>
@@ -42,7 +43,7 @@
   <!-- ============================================================ hero -->
   <section class="hero wrap">
     <div class="hero-copy">
-      <a class="pill reveal" href="#results"><span class="pill-dot"></span>v12 · every result from a sealed test, run once<span class="pill-arrow" aria-hidden="true">→</span></a>
+      <a class="pill reveal" href="#results"><span class="pill-dot"></span>Every result from a sealed test<span class="pill-arrow" aria-hidden="true">→</span></a>
       <h1 class="reveal" data-d=".08">Read an access log <br>the way an <span class="grad-text">investigator</span> would.</h1>
       <p class="lede reveal" data-d=".16">Upload a web server log. The system scores every request, follows each visitor through the site,
         shows how far an attacker got, and tells you what to block and how to fix the hole.</p>
@@ -51,6 +52,7 @@
           <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
         <a class="btn btn-ghost btn-lg" href="#how">See how it works</a>
       </div>
+      <p class="beta-line reveal" data-d=".28">TALON is in beta. Features may change and results can be wrong, so review them before you act.</p>
       <ul class="hero-trust reveal" data-d=".32">
         <li>Raw log never stored, delete anytime</li>
         <li>Two-step login by e-mail</li>
@@ -254,7 +256,7 @@
       <div class="table-scroll">
         <table class="results-table">
           <thead>
-            <tr><th scope="col">Sealed test</th><th scope="col">Measure</th><th scope="col">Rules only</th><th scope="col">This system</th></tr>
+            <tr><th scope="col">Sealed test</th><th scope="col">Measure</th><th scope="col">Rules only</th><th scope="col">TALON</th></tr>
           </thead>
           <tbody>
             <tr><th scope="row">University library log <span>real attacks, site never seen in training</span></th><td>attack families caught</td><td><span class="bar-cell" data-w="10">7.7%</span></td><td class="win"><span class="bar-cell" data-w="100">74.4%</span></td></tr>
@@ -281,7 +283,7 @@
         </div>
       </div>
       <ul class="sec-list">
-        <li class="glass lit reveal"><b>Two-step login</b><span>Password, then a 6-digit code sent to your e-mail. Each code works once and ends in 10 minutes.</span></li>
+        <li class="glass lit reveal"><b>Two-step login</b><span>Your password, Google or GitHub first, then always a 6-digit code sent to your e-mail. Each code works once and ends in 10 minutes.</span></li>
         <li class="glass lit reveal" data-d=".06"><b>Confirmed e-mail</b><span>Pick a user name and add your e-mail; a code proves the address is yours before the account works.</span></li>
         <li class="glass lit reveal" data-d=".12"><b>Passwords never stored</b><span>Only a salted scrypt hash. Five wrong tries lock the address for a minute.</span></li>
         <li class="glass lit reveal" data-d=".18"><b>Private results</b><span>Every saved investigation belongs to one user. Nobody else can open it.</span></li>
@@ -297,46 +299,72 @@
     <div class="section-head reveal">
       <span class="eyebrow"><i>06</i> / Pricing</span>
       <h2 id="price-title">Start free. Pay when it earns its place.</h2>
-      <p>Every plan runs the same models with the same checks. Every plan has usage limits that refill over time: a number of logs per 5-hour window and per week. A window starts with your first log and resets fully when it ends.</p>
+      <p>Every plan runs the same models with the same checks, so detection is never worse on Free. Paid plans have no limit on analyses and nothing that resets by the hour: when you are under attack, you can always check the next log.</p>
     </div>
     <div class="plans">
       <article class="plan glass lit reveal">
         <h3>Free</h3>
-        <p class="plan-for">Try TALON on your own logs</p>
-        <p class="plan-price"><strong>$0</strong> / month</p>
+        <p class="plan-for">Try TALON on your own site</p>
+        <p class="plan-price"><strong>$0</strong></p>
+        <p class="plan-year">No card needed</p>
         <ul>
-          <li>5 logs every 5 hours, 20 a week</li>
-          <li>Logs up to 5 MB</li>
-          <li>10 saved investigations</li>
-          <li>Full report: attackers, stages, fixes and block rules</li>
+          <li>10 analyses a month</li>
+          <li>Logs up to 10 MB</li>
+          <li>Attack requests and types</li>
+          <li>Attackers in this log</li>
+          <li>Alerts and account safety</li>
+          <li>Reports are not saved</li>
         </ul>
         <a class="btn btn-ghost" href="/signup">Create free account</a>
       </article>
-      <article class="plan plan-best glass lit reveal" data-d=".08">
+      <article class="plan plan-best glass lit reveal" data-d=".06">
         <span class="plan-tag">Most sites</span>
         <h3>Pro</h3>
-        <p class="plan-for">One website that wants every log checked</p>
+        <p class="plan-for">The full report for one website</p>
         <p class="plan-price"><strong>$20</strong> / month</p>
+        <p class="plan-year">$220 a year, 1 month free</p>
         <ul>
-          <li>30 logs every 5 hours, 150 a week</li>
+          <li>Unlimited analyses</li>
           <li>Logs up to 50 MB</li>
-          <li>500 saved investigations and the attackers list</li>
-          <li>Ready block lists for Nginx, Apache and iptables</li>
+          <li>How to fix every attack</li>
+          <li>Attack stages and next step</li>
+          <li>Block rules for all servers</li>
+          <li>Saved reports, trusted IPs, JSON</li>
         </ul>
-        <a class="btn btn-primary" href="/signup">Start with Free, upgrade later</a>
+        <span class="btn btn-ghost btn-soon" role="button" aria-disabled="true">Coming soon</span>
       </article>
-      <article class="plan glass lit reveal" data-d=".16">
-        <h3>Partner</h3>
-        <p class="plan-for">Hosting companies, agencies and universities</p>
-        <p class="plan-price"><strong>$100</strong> / month</p>
+      <article class="plan glass lit reveal" data-d=".12">
+        <h3>Max</h3>
+        <p class="plan-for">Everything open</p>
+        <p class="plan-price"><strong>$80</strong> / month</p>
+        <p class="plan-year">$880 a year, 1 month free</p>
         <ul>
-          <li>Everything in Pro, with 100 logs every 5 hours, 500 a week</li>
-          <li>For teams that check logs from many sites</li>
-          <li>Several websites in one account and an API are planned, not available yet</li>
+          <li>Everything in Pro</li>
+          <li>Logs up to 100 MB</li>
+          <li>Attackers across all logs</li>
+          <li>Each attacker&rsquo;s history</li>
+          <li>Faster when server is busy</li>
+          <li>Priority support</li>
         </ul>
-        <a class="btn btn-ghost" href="/signup">Create account</a>
+        <span class="btn btn-ghost btn-soon" role="button" aria-disabled="true">Coming soon</span>
+      </article>
+      <article class="plan glass lit reveal" data-d=".18">
+        <h3>Ultra</h3>
+        <p class="plan-for">For agencies and many sites</p>
+        <p class="plan-price"><strong>$200</strong> / month</p>
+        <p class="plan-year">$2,200 a year, 1 month free</p>
+        <ul>
+          <li>Everything in Max</li>
+          <li>The largest logs</li>
+          <li>First in line when busy</li>
+          <li>Priority support</li>
+          <li>20% off for your clients</li>
+          <li>Early access to new models</li>
+        </ul>
+        <span class="btn btn-ghost btn-soon" role="button" aria-disabled="true">Coming soon</span>
       </article>
     </div>
+    <p class="plans-note reveal">Paid plans are coming soon. TALON is free during the beta.</p>
   </section>
 
 
@@ -418,8 +446,8 @@
     </div>
     <div class="foot-word" aria-hidden="true">INVESTIGATOR</div>
     <div class="foot-bottom">
-      <span>© 2026 TALON INVESTIGATOR. Built at Mansoura University.</span>
-      <span class="foot-meta"><span>Models v12.0</span><span>Made in Egypt</span></span>
+      <span>© 2026 TALON INVESTIGATOR.</span>
+      <span class="foot-meta"><span>Made in Egypt</span></span>
     </div>
   </div>
 </footer>

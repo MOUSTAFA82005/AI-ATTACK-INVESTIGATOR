@@ -1,5 +1,7 @@
 """FastAPI backend for the AI Attack Investigator."""
 
+import asyncio
+import logging
 import os
 import re
 import sys
@@ -41,8 +43,8 @@ from ml.outliers import unusual_requests  # noqa: E402
 from ml.explain import reasons  # noqa: E402
 from ml.probes import PROBE_REASON, probe_rows  # noqa: E402
 from backend.app.privacy import mask_path, mask_secrets  # noqa: E402
-from backend.app.auth import bootstrap_from_env, get_auth, is_https, require_user  # noqa: E402
-from backend.app import accounts, campaigns, feedback, history, plans, trusted  # noqa: E402
+from backend.app.auth import COOKIE, bootstrap_from_env, get_auth, is_https, require_user  # noqa: E402
+from backend.app import accounts, campaigns, feedback, history, plans, social, trusted  # noqa: E402
 
 # The API description pages (/docs, /redoc, /openapi.json) are off: they map every endpoint
 # for a stranger. Set AAI_API_DOCS=1 on your own laptop to see them.
@@ -54,11 +56,17 @@ app = FastAPI(
     openapi_url="/openapi.json" if _DOCS else None,
 )
 FRONTEND = ROOT / "frontend"
-MAX_UPLOAD_MB = 50
+MAX_UPLOAD_MB = 200  # the largest plan's log (plans.PLANS: Ultra); each plan has its own, smaller or equal
 MAX_UPLOAD_BYTES = MAX_UPLOAD_MB * 1024 * 1024
 MAX_FILENAME = 120  # characters of the uploaded file's name that are kept
 MAX_JOBS = 2  # log analyses that may run at the same time (they use the CPU) ...
-MAX_SAVED = 500  # ... and saved investigations per account
+JOB_WAIT = 300  # ... a log waits for a free place this many seconds before the server says it is busy
+MAX_SAVED = 100_000  # saved investigations per account: plans save without limit; this only guards the disk
+# Fair use: no plan has a time limit, but an account that sends more than this many logs in a minute is
+# slowed down (each further log waits FAIR_DELAY seconds) and the server log gets an alert. Nothing is refused.
+FAIR_PER_MINUTE = 10
+FAIR_DELAY = 5
+log = logging.getLogger("talon")
 
 # Loaded once at startup. Train it first with: python -m ml.train_detector
 detector = joblib.load(MODEL_PATH) if MODEL_PATH.exists() else None
@@ -106,6 +114,7 @@ app.include_router(history.router)
 app.include_router(trusted.router)
 app.include_router(plans.router)
 app.include_router(feedback.router)
+app.include_router(social.router)
 
 SECURITY_HEADERS = {
     # Only this server's own files: no inline scripts, no other sites, no framing.
@@ -126,6 +135,39 @@ HSTS = "max-age=31536000"  # sent only over HTTPS: the browser then refuses plai
 SAME_SITE = {"same-origin", "none"}  # "none" = typed in the address bar or a bookmark
 
 
+UPLOADS = {"/investigate", "/analyze"}
+MAX_FORM_BYTES = 64 * 1024  # every other request is a small form (a login, a comment)
+UPLOAD_EXTRA = 64 * 1024  # what a browser adds around the file
+
+
+def _refuse_early(request):
+    """Refuse a request by its headers, before its body is read. FastAPI reads the whole body first and checks
+    the login after, so without this anybody could fill the server's disk without an account."""
+    size = request.headers.get("content-length")
+    if size is None:
+        if "transfer-encoding" in request.headers:
+            return JSONResponse({"detail": "Send the size of the request (Content-Length)."}, status_code=411)
+        return None
+    size = int(size) if size.isdigit() else 0
+    if request.url.path not in UPLOADS:
+        return JSONResponse({"detail": "That request is too large."}, status_code=413) if size > MAX_FORM_BYTES else None
+    a = get_auth()
+    user = a.user_for(request.cookies.get(COOKIE)) if a.configured else None
+    if user is None:
+        return None if size <= MAX_FORM_BYTES else JSONResponse({"detail": "Please log in."}, status_code=401)
+    limit_mb = plans.upload_limit_mb(user, MAX_UPLOAD_MB)
+    if size > limit_mb * 1024 * 1024 + UPLOAD_EXTRA:
+        return JSONResponse({"detail": _too_large(user, limit_mb)}, status_code=413)
+    return None
+
+
+def _too_large(user, limit_mb):
+    more = ""
+    if limit_mb < MAX_UPLOAD_MB:
+        more = f" Your {plans.PLANS[plans.account_plan(user)]['name']} plan allows {limit_mb} MB. Bigger plans take bigger logs (Account page)."
+    return f"File is larger than {limit_mb} MB. Upload a smaller log or split it into parts.{more}"
+
+
 @app.middleware("http")
 async def security(request: Request, call_next):
     # A request that changes something must come from this site's own pages (the cookie is
@@ -137,12 +179,12 @@ async def security(request: Request, call_next):
             fetch_site is not None and fetch_site not in SAME_SITE
         ):
             return JSONResponse({"detail": "Cross-site request refused."}, status_code=403)
-    response = await call_next(request)
+    response = await run_in_threadpool(_refuse_early, request) or await call_next(request)
     for k, v in SECURITY_HEADERS.items():
         response.headers.setdefault(k, v)
     if is_https(request):
         response.headers.setdefault("Strict-Transport-Security", HSTS)
-    if request.url.path.startswith(("/api/", "/me", "/investigate", "/analyze", "/login", "/signup")):
+    if request.url.path.startswith(("/api/", "/me", "/investigate", "/analyze", "/login", "/signup", "/auth/")):
         response.headers["Cache-Control"] = "no-store"  # results never stay in the browser cache
     return response
 
@@ -167,21 +209,44 @@ def _filename(name):
 
 class _Jobs:
     """At most MAX_JOBS analyses at once, and one per account, so one person (or a stolen
-    login) cannot keep the server busy for everybody else."""
+    login) cannot keep the server busy for everybody else. A log that cannot start yet waits
+    for its turn (start_when_free) instead of being refused. When logs wait, the higher plan goes
+    first (plans.priority: Ultra, then Max, then Free and Pro); detection is the same for all."""
 
     def __init__(self):
         self._lock = threading.Lock()
         self._running = set()
+        self._waiting = {}  # ticket -> (account, priority) of a log waiting for a place
 
-    def start(self, user_id):
+    def try_start(self, user_id, priority=0, ticket=None):
+        """True when the analysis may start now (and it is then counted as running). A log does not take a free
+        place while a log of a higher priority is waiting for one. A log that waits only because its own account is
+        busy holds nobody back: otherwise one account with a queue of logs would stop everybody else."""
         with self._lock:
-            if user_id in self._running:
-                raise HTTPException(429, "Your previous log is still being analysed. Wait for it to finish.")
-            if len(self._running) >= MAX_JOBS:
-                raise HTTPException(
-                    503, "The server is busy with other logs. Try again in a minute.", headers={"Retry-After": "30"}
-                )
+            if user_id in self._running or len(self._running) >= MAX_JOBS:
+                return False
+            if any(p > priority and u not in self._running for t, (u, p) in self._waiting.items() if t != ticket):
+                return False
             self._running.add(user_id)
+            return True
+
+    async def start_when_free(self, user_id, wait=None, priority=0):
+        """Waits until this account has no other log running and the server has a free place.
+        Only after `wait` seconds (JOB_WAIT) does it give up with 503."""
+        give_up = time.monotonic() + (JOB_WAIT if wait is None else wait)
+        ticket = object()
+        with self._lock:
+            self._waiting[ticket] = (user_id, priority)
+        try:
+            while not self.try_start(user_id, priority, ticket):
+                if time.monotonic() >= give_up:
+                    raise HTTPException(
+                        503, "The server is busy with other logs. Try again in a minute.", headers={"Retry-After": "30"}
+                    )
+                await asyncio.sleep(0.25)
+        finally:
+            with self._lock:
+                self._waiting.pop(ticket, None)
 
     def end(self, user_id):
         with self._lock:
@@ -193,7 +258,7 @@ jobs = _Jobs()
 
 async def _run(user, work, *args):
     """Run CPU-heavy work in a worker thread (the server keeps answering other requests)."""
-    jobs.start(user["id"])
+    await jobs.start_when_free(user["id"], priority=plans.priority(user))
     try:
         return await run_in_threadpool(work, *args)
     finally:
@@ -201,7 +266,7 @@ async def _run(user, work, *args):
 
 
 async def _read_upload(file: UploadFile, user=None):
-    """Checks the model, the plan's monthly logs and the file size; returns the raw bytes."""
+    """Checks the model and the file size of the account's plan; returns the raw bytes."""
     if detector is None:
         raise HTTPException(
             503,
@@ -211,26 +276,24 @@ async def _read_upload(file: UploadFile, user=None):
 
     limit_bytes, limit_mb = MAX_UPLOAD_BYTES, MAX_UPLOAD_MB
     if user is not None:
-        store = get_auth().store
-        plans.check_can_upload(store, user)
+        plans.check_left(get_auth().store, user)  # early, before the file is read; counted in _counted
         plan_mb = plans.upload_limit_mb(user, MAX_UPLOAD_MB)
         if plan_mb < MAX_UPLOAD_MB:
             limit_bytes, limit_mb = min(plan_mb * 1024 * 1024, MAX_UPLOAD_BYTES), plan_mb
     # Read at most limit + 1 bytes, so a huge file is never fully loaded into memory.
     raw = await file.read(limit_bytes + 1)
     if len(raw) > limit_bytes:
-        more = f" Your {plans.PLANS[plans.account_plan(user)]['name']} plan allows {limit_mb} MB. {plans.UPGRADE}" if limit_mb < MAX_UPLOAD_MB else ""
-        raise HTTPException(
-            413, f"File is larger than {limit_mb} MB. Upload a smaller log or split it into parts.{more}"
-        )
+        raise HTTPException(413, _too_large(user, limit_mb))
     if not raw.strip():
         raise HTTPException(400, "The file is empty. Upload an access log that contains at least one line.")
     return raw
 
 
 async def _counted(user, work):
-    """Runs `work` (an awaitable) as one use of the plan: the use is counted before the analysis starts
-    (check and count in one step, plans.reserve_use) and given back if the analysis fails."""
+    """Runs `work` (an awaitable) as one analysed log. No plan limits the number of logs; the count is only
+    used for fair use: past FAIR_PER_MINUTE logs in a minute the log is slowed down and an alert is logged,
+    never refused. Free has 10 analyses a calendar month (plans.reserve_use). A log whose analysis fails is
+    not counted."""
     store = get_auth().store
     try:
         use_id = plans.reserve_use(store, user)
@@ -238,9 +301,14 @@ async def _counted(user, work):
         work.close()  # never started: close it so Python does not warn about an un-awaited coroutine
         raise
     try:
+        recent = store.uses_since(user["id"], time.time() - 60)
+        if recent > FAIR_PER_MINUTE:
+            log.warning("[fair-use] account %s sent %d logs in the last minute: slowed down by %d s",
+                        user["id"], recent, FAIR_DELAY)
+            await asyncio.sleep(FAIR_DELAY)
         return await work
     except BaseException:
-        store.remove_use(use_id)
+        plans.give_back(store, user, use_id)
         raise
 
 
@@ -374,17 +442,28 @@ async def investigate(
     mode: "sensitive" (default, threshold 0.7) or "quiet" (0.8), as in /analyze."""
     threshold = _threshold(mode)
     store = get_auth().store
-    max_saved = plans.saved_limit(user, MAX_SAVED)
-    if save and store.count_investigations(user["id"]) >= max_saved:
-        extra = f" Your {plans.PLANS[plans.account_plan(user)]['name']} plan keeps {max_saved}; {plans.UPGRADE}" if max_saved < MAX_SAVED else ""
-        raise HTTPException(409, f"You have {max_saved} saved investigations. Delete some old ones first.{extra}")
+    plan = plans.account_plan(user)
+    save = save and plans.opens(plan, "save")  # Free: never saved on the server
+    if save and store.count_investigations(user["id"]) >= MAX_SAVED:
+        raise HTTPException(409, f"You have {MAX_SAVED} saved investigations. Delete some old ones first.")
     started = time.monotonic()
     raw = await _read_upload(file, user)
-    result = await _counted(user, _run(user, _investigate, raw, threshold, _filename(file.filename), mode))
+    return await _counted(
+        user, _run(user, _report, raw, threshold, _filename(file.filename), mode, user, save, started)
+    )
+
+
+def _report(raw, threshold, filename, mode, user, save, started):
+    """Everything after the upload, in one worker thread and one job: a big result is saved and written as JSON
+    here, because doing that on the main thread would stop the whole site for seconds."""
+    result = _investigate(raw, threshold, filename, mode)
     # After the analysis, so detection (and the sealed-test path, _investigate) is unchanged.
-    trusted.apply_trusted(result, trusted.networks(store.trusted(user["id"])))
-    await _run(user, campaigns.find_campaigns, result, raw)  # report only: never changes a verdict
-    return _finish(result, user, save, started)
+    plan = plans.account_plan(user)
+    if plans.opens(plan, "trusted"):
+        trusted.apply_trusted(result, trusted.networks(get_auth().store.trusted(user["id"])))
+    campaigns.find_campaigns(result, raw)  # report only: never changes a verdict
+    # The full result is saved; only the plan's part is sent.
+    return JSONResponse(plans.gate(_finish(result, user, save, started), plan))
 
 
 def _investigate(raw, threshold, filename, mode):
@@ -410,7 +489,7 @@ def _investigate(raw, threshold, filename, mode):
     df["pred"] = (df["label"] == "attack").astype(int)
     df["proba"] = df.pop("_proba")  # input of the behaviour model, as in eval/final_test.py
     df["attack_prob"] = df["proba"]  # defence rules use the unrounded value too
-    sessions, reqs = analyze_sessions(df, context_model)
+    sessions, reqs = analyze_sessions(df, context_model, failed_login_rule=True)
 
     # Requests in time order. Rows without a readable time go last; ties keep file order.
     reqs = reqs.assign(_t=pd.to_datetime(reqs["timestamp"], utc=True, errors="coerce"))
@@ -482,11 +561,13 @@ def _investigate(raw, threshold, filename, mode):
 
 
 def _finish(result, user, save, started):
-    """Save the (already masked) result for this user, so it appears in History and on Home."""
+    """Save the (already masked) result for this user, so it appears in History and on Home.
+    `saved` says whether it was (Free never saves)."""
     seconds = time.monotonic() - started
     result["seconds"] = round(seconds, 1)
     if save:
         result["id"] = get_auth().store.save_investigation(
             user["id"], result["filename"], history.summarize(result, seconds), result
         )
+    result["saved"] = bool(save)
     return result

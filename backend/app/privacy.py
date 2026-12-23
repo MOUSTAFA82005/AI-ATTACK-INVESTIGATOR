@@ -69,9 +69,11 @@ def mask_secrets(text):
     if text.lstrip()[:1] in ("{", "["):
         try:
             data = json.loads(text)
+            masked = _mask_json(data)
         except ValueError:
             return text  # looks like JSON but is not valid
-        masked = _mask_json(data)
+        except RecursionError:
+            return MASK  # nested too deep to look for secrets: show nothing
         if masked == data:
             return text  # nothing secret: keep the exact original text
         return json.dumps(masked, ensure_ascii=False, separators=(",", ":"))

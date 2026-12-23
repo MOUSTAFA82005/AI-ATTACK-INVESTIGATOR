@@ -13,7 +13,9 @@ import json
 import re
 
 _ARG = re.compile(r'(?<![\w$])(\w+)\s*:\s*("(?:[^"\\]|\\.)*"|-?\d+(?:\.\d+)?|true|false|null|\$\w+|\w+)')
-_LOOKS_GQL = re.compile(r"^\s*(query|mutation|subscription)?\s*\w*\s*(\([^)]*\))?\s*\{", re.S)
+# Written so that every text can match in one way only: the shorter "\s*(query)?\s*\w*\s*(...)?\s*\{" tried
+# every split of a long run of spaces, and one hostile body of 3,000 spaces kept the server busy for hours.
+_LOOKS_GQL = re.compile(r"^\s*(?:(?:query|mutation|subscription)\s+\w+\s*|\w+\s*)?(?:\([^)]*\)\s*)?\{")
 
 
 def parse(body):
@@ -23,7 +25,7 @@ def parse(body):
         return None
     try:
         obj = json.loads(b)
-    except ValueError:
+    except (ValueError, RecursionError):
         return None
     if isinstance(obj, dict) and isinstance(obj.get("query"), str) and _LOOKS_GQL.match(obj["query"]):
         return obj
@@ -34,7 +36,7 @@ def _unquote(v):
     if v.startswith('"') and v.endswith('"'):
         try:
             return json.loads(v)
-        except ValueError:
+        except (ValueError, RecursionError):
             return v[1:-1]
     return v
 

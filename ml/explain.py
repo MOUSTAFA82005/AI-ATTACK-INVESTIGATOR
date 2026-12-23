@@ -92,6 +92,14 @@ def reasons(detector, X, top=3, min_value=0.1):
     """For every row the detector calls an attack: up to `top` sentences for the features
     that pushed it most towards "attack" (SHAP value at least `min_value`, in log-odds).
     Rows it calls normal get an empty list."""
+    # Explaining a row costs far more than scoring it, and only attack rows get reasons: score all, explain those.
+    features, model = detector.named_steps["features"], detector.named_steps["model"]
+    margin = model.predict(np.asarray(features.transform(X), dtype=float), output_margin=True)
+    near = np.flatnonzero(margin > -0.01)  # a little below 0, so rounding never drops a row the check below keeps
+    out = [[] for _ in range(len(X))]
+    if not len(near):
+        return out
+    X = X.iloc[near]
     values, names = contributions(detector, X)
     present = X[names].to_numpy(dtype=float) != 0
     # Only the keyword columns the model was trained on: a detector can leave some out
@@ -100,14 +108,12 @@ def reasons(detector, X, top=3, min_value=0.1):
     counts = X[kw].to_numpy(dtype=float)
     total, parts = names.index("v_kw_total"), [names.index(n) for n in kw]
     keep = [i for i, n in enumerate(names) if n not in NOT_A_REASON]
-    out = []
     for r, row in enumerate(values):
         if row.sum() <= 0:  # log-odds <= 0: probability <= 0.5, normal
-            out.append([])
             continue
         credit = row[:-1].copy()
         if counts[r].sum() > 0:  # hand v_kw_total's share to its families
             credit[parts] += credit[total] * counts[r] / counts[r].sum()
         order = sorted((i for i in keep if present[r, i]), key=lambda i: -credit[i])[:top]
-        out.append([FEATURE_TEXT.get(names[i], names[i]) for i in order if credit[i] >= min_value])
+        out[near[r]] = [FEATURE_TEXT.get(names[i], names[i]) for i in order if credit[i] >= min_value]
     return out
