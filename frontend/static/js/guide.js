@@ -15,10 +15,11 @@ for (const pre of document.querySelectorAll("main pre.cmd, main pre.code")) {
     try {
       await navigator.clipboard.writeText(pre.textContent);
       button.textContent = "Copied";
+      button.classList.add("done");
     } catch {
       button.textContent = "Failed";
     }
-    setTimeout(() => { button.textContent = "Copy"; }, 1600);
+    setTimeout(() => { button.textContent = "Copy"; button.classList.remove("done"); }, 1600);
   });
   box.append(pre, button);
 }
