@@ -33,7 +33,7 @@ if _loaded:
 
 from backend.app.log_parser import FORMATS, decode, parse_log_detailed  # noqa: E402
 from ml.detector import MODES, MODEL_PATH, attack_proba, served_files, to_frame  # noqa: E402
-from ml.sessions import analyze_sessions  # noqa: E402
+from ml.sessions import analyze_sessions, session_rows  # noqa: E402
 from ml.context_model import load_context_model  # noqa: E402
 from ml.attack_type import attack_types, load_type_model  # noqa: E402
 from ml.stage import add_stages  # noqa: E402
@@ -460,6 +460,22 @@ _REQUEST_COLUMNS = [
 ]
 
 
+_TIMELINE_COLUMNS = [
+    "timestamp",
+    "method",
+    "path",
+    "status",
+    "body",
+    "attack_prob",
+    "label",
+    "session_attack",
+    "attack_type",
+    "behaviour",
+    "stage",
+    "row",
+]
+
+
 @app.post("/investigate")
 async def investigate(
     file: UploadFile = File(...), mode: str = Query("sensitive"), save: bool = Query(True), user=Depends(require_user)
@@ -539,41 +555,41 @@ def _investigate(raw, threshold, filename, mode):
     sessions = add_next_steps(reqs, sessions, next_step_model)  # empty lists if no model
     sessions = add_defense(reqs, sessions, fix_finder, block_tree)  # risk-level fallback if no tree
 
-    timelines = {sid: group for sid, group in reqs.groupby("session")}
+    # Plain lists: one pandas table per visitor is slow when a log has tens of thousands of them.
+    timelines = session_rows(reqs["session"])
+    cols = {c: _clean(reqs[c].tolist()) for c in _TIMELINE_COLUMNS}
 
     out = []
     for s in sessions.to_dict("records"):
         s = {k: _clean(v) for k, v in s.items()}
         behaviours = s["behaviours"]
         timeline = []
-        group = timelines.get(s["session"])
-        if group is not None:
-            for r in group.to_dict("records"):
-                r = {k: _clean(v) for k, v in r.items()}
-                source = rows[r["row"]]  # the row as parsed (has unusual + reasons)
-                if r["label"] == "attack":
-                    attack_type = r["attack_type"]
-                elif r["session_attack"] == 1 and behaviours:
-                    attack_type = r["behaviour"]  # part of a behaviour, not a single-request attack
-                else:
-                    attack_type = None
-                timeline.append(
-                    {
-                        "timestamp": r["timestamp"],
-                        "method": r["method"],
-                        "path": mask_path(r["path"]),  # mask AFTER prediction and analysis
-                        "status": r["status"],
-                        "body": mask_secrets(r["body"]),
-                        "attack_prob": round(r["attack_prob"], 3),
-                        "label": r["label"],
-                        "session_attack": r["session_attack"],
-                        "is_attack": r["label"] == "attack" or r["session_attack"] == 1,
-                        "attack_type": attack_type,
-                        "stage": r["stage"],
-                        "unusual": source["unusual"],
-                        "reasons": list(source["reasons"]),
-                    }
-                )
+        for i in timelines.get(s["session"], ()):
+            r = {c: values[i] for c, values in cols.items()}
+            source = rows[r["row"]]  # the row as parsed (has unusual + reasons)
+            if r["label"] == "attack":
+                attack_type = r["attack_type"]
+            elif r["session_attack"] == 1 and behaviours:
+                attack_type = r["behaviour"]  # part of a behaviour, not a single-request attack
+            else:
+                attack_type = None
+            timeline.append(
+                {
+                    "timestamp": r["timestamp"],
+                    "method": r["method"],
+                    "path": mask_path(r["path"]),  # mask AFTER prediction and analysis
+                    "status": r["status"],
+                    "body": mask_secrets(r["body"]),
+                    "attack_prob": round(r["attack_prob"], 3),
+                    "label": r["label"],
+                    "session_attack": r["session_attack"],
+                    "is_attack": r["label"] == "attack" or r["session_attack"] == 1,
+                    "attack_type": attack_type,
+                    "stage": r["stage"],
+                    "unusual": source["unusual"],
+                    "reasons": list(source["reasons"]),
+                }
+            )
         s["timeline"] = timeline
         # Distinct types in this session, most frequent first.
         counts = Counter(t["attack_type"] for t in timeline if t["attack_type"])

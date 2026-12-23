@@ -32,11 +32,12 @@ risk (never hidden: the user agent can be faked, and its attack payloads still c
 import json
 import re
 import zlib
+from collections import Counter
 from urllib.parse import parse_qsl
 
 import pandas as pd
 
-from ml.features import value_features
+from ml.features import is_probe_path
 from ml import graphql
 
 SESSION_GAP = pd.Timedelta(minutes=30)  # a new session starts after 30 min of silence
@@ -178,8 +179,7 @@ def is_login_attempt(method, path, body=""):
 
 
 def _is_probe(method, path):
-    f = value_features(method, path, "")
-    return bool(f["p_probe_path"] or f["p_probe_ext"])
+    return is_probe_path(path)
 
 
 # v10: one visitor = one IP + one user agent (when the log has user agents). Behind a proxy, a
@@ -225,46 +225,77 @@ def add_session_ids(df):
     return d
 
 
-def _guesses_passwords(s):
+def _count(values):
+    """{value: how often}, missing values left out, in sorted order (so the first of equal counts is always the same)."""
+    counts = Counter(v for v in values if isinstance(v, str))
+    return {k: counts[k] for k in sorted(counts)}
+
+
+def _guesses_passwords(s, logins):
     """The failed-login rule on one session: the form that was refused again and again, or None."""
-    tries = s[s["_login"] & ~s["_path0"].str.contains(_RENEWS_KEY)]
+    tries = [i for i in logins if isinstance(s["_path0"][i], str) and not _RENEWS_KEY.search(s["_path0"][i])]
     if len(tries) < RULE_FAILED_LOGINS:
         return None
-    refused = tries["status"].isin([401, 403]).groupby(tries["_path0"]).agg(["sum", "mean"])
-    refused = refused[(refused["sum"] >= RULE_FAILED_LOGINS) & (refused["mean"] >= RULE_FAILED_SHARE)]
-    return refused["sum"].idxmax() if len(refused) else None
+    total = _count(s["_path0"][i] for i in tries)
+    refused = _count(s["_path0"][i] for i in tries if s["status"][i] in (401, 403))
+    refused = {
+        form: n for form, n in refused.items() if n >= RULE_FAILED_LOGINS and n / total[form] >= RULE_FAILED_SHARE
+    }
+    return max(refused, key=refused.get) if refused else None
+
+
+def _session_columns(d):
+    """The columns _one_session reads, as plain lists: a log can hold tens of thousands of short sessions, and a
+    pandas operation on each of them costs far more than the work itself."""
+    agents = d["user_agent"] if "user_agent" in d else pd.Series("", index=d.index)
+    probe = [_is_probe(m, p) for m, p in zip(d["method"], d["path"])]
+    cols = {c: d[c].tolist() for c in ("ip", "status", "pred", "_t", "_login", "_path0", "_res", "_id", "_soft404")}
+    cols["_probe"] = probe
+    cols["_crawler"] = agents.fillna("").astype(str).str.contains(CRAWLER_AGENT).tolist()
+    if "known_probe" in d:
+        cols["known_probe"] = d["known_probe"].tolist()
+    return cols
 
 
 def _one_session(s, learned=None, failed_login_rule=False):
-    is_login = s["_login"]
-    per_form = s[is_login].groupby("_path0").size()
-    failed = is_login & s["status"].isin([401, 403])
-    login_ok = is_login & s["status"].between(200, 399)
-    ok_after_fail = bool((login_ok & failed.cummax()).any())  # a success after the first failure
-    has_id = s["_res"].notna()
-    ids = s[has_id].groupby("_res")["_id"].nunique()
-    probes = sum(_is_probe(m, p) for m, p in zip(s["method"], s["path"]))
-    n_attacks = int(s["pred"].sum())
-    agents = s["user_agent"] if "user_agent" in s else pd.Series("", index=s.index)
-    crawler = bool(agents.fillna("").astype(str).str.contains(CRAWLER_AGENT).mean() > 0.5)
+    """s: {column: list} for the requests of one session, in time order (see _session_columns)."""
+    status = s["status"]
+    logins = [i for i, is_login in enumerate(s["_login"]) if is_login]
+    per_form = _count(s["_path0"][i] for i in logins)
+    n_failed, ok_after_fail = 0, False
+    for i in logins:
+        if status[i] in (401, 403):
+            n_failed += 1
+        elif n_failed and 200 <= status[i] <= 399:
+            ok_after_fail = True  # a success after the first failure
+    seen = {}
+    for res, rid in zip(s["_res"], s["_id"]):
+        if isinstance(res, str):
+            seen.setdefault(res, set()).add(rid)
+    ids = {res: len(seen[res]) for res in sorted(seen)}
+    n_attacks = int(sum(s["pred"]))
+    crawler = sum(s["_crawler"]) / len(status) > 0.5
+    times = [t for t in s["_t"] if t is not pd.NaT]
+    login_form = max(per_form, key=per_form.get) if per_form else ""
+    top_resource = max(ids, key=ids.get) if ids else ""
 
     stats = {
-        "ip": s["ip"].iloc[0],
-        "start": s["_t"].min(),
-        "end": s["_t"].max(),
-        "requests": len(s),
+        "ip": s["ip"][0],
+        "start": min(times, default=pd.NaT),
+        "end": max(times, default=pd.NaT),
+        "requests": len(status),
         "attack_requests": n_attacks,
-        "failed_logins": int(failed.sum()),
-        "login_attempts": int(per_form.max()) if len(per_form) else 0,
-        "login_form": per_form.idxmax() if len(per_form) else "",
+        "failed_logins": n_failed,
+        "login_attempts": per_form.get(login_form, 0),
+        "login_form": login_form,
         "login_after_failures": ok_after_fail,
-        "max_ids_one_resource": int(ids.max()) if len(ids) else 0,
-        "enumerated_resource": ids.idxmax() if len(ids) else "",
-        "enumerated_resources": sorted(ids[ids >= MIN_IDS_PER_RESOURCE].index),
-        "probes": int(probes),
-        "not_found": int((s["status"] == 404).sum()),
-        "soft_not_found": int(s["_soft404"].sum()),
-        "server_errors": int((s["status"] >= 500).sum()),
+        "max_ids_one_resource": ids.get(top_resource, 0),
+        "enumerated_resource": top_resource,
+        "enumerated_resources": [res for res, n in ids.items() if n >= MIN_IDS_PER_RESOURCE],
+        "probes": sum(s["_probe"]),
+        "not_found": sum(x == 404 for x in status),
+        "soft_not_found": int(sum(s["_soft404"])),
+        "server_errors": sum(x >= 500 for x in status),
         "crawler": crawler,
     }
 
@@ -275,7 +306,7 @@ def _one_session(s, learned=None, failed_login_rule=False):
     rule_bf = stats["failed_logins"] >= MIN_FAILED_LOGINS or stats["login_attempts"] >= MIN_LOGIN_ATTEMPTS
     if learned is not None:  # the context model decided (ml/context_model.py)
         rule_bf = "bruteforce" in learned
-        guessed_form = _guesses_passwords(s) if failed_login_rule and not rule_bf else None
+        guessed_form = _guesses_passwords(s, logins) if failed_login_rule and not rule_bf else None
         if guessed_form is not None:
             rule_bf = True
             stats["login_form"], stats["login_attempts"] = guessed_form, int(per_form[guessed_form])
@@ -297,7 +328,7 @@ def _one_session(s, learned=None, failed_login_rule=False):
             reasons.append("a login succeeded after the failures (possible compromised account)")
     missing = stats["not_found"] + stats["soft_not_found"]
     enumerates = stats["max_ids_one_resource"] >= MIN_IDS_PER_RESOURCE
-    scans = stats["probes"] >= MIN_PROBES or (missing >= MIN_NOT_FOUND and missing >= MIN_NOT_FOUND_SHARE * len(s))
+    scans = stats["probes"] >= MIN_PROBES or (missing >= MIN_NOT_FOUND and missing >= MIN_NOT_FOUND_SHARE * len(status))
     if learned is not None:
         enumerates, scans, crawler = "enumeration" in learned, "scan" in learned, False
     if crawler and (enumerates or scans):
@@ -318,7 +349,7 @@ def _one_session(s, learned=None, failed_login_rule=False):
                 f"{stats['probes']} probes for hidden files, {missing} not-found answers"
                 + (f" ({stats['soft_not_found']} of them the site's catch-all page)" if stats["soft_not_found"] else "")
             )
-    known = int(s["known_probe"].sum()) if "known_probe" in s else 0  # ml/probes.py
+    known = int(sum(s["known_probe"])) if "known_probe" in s else 0  # ml/probes.py
     if known and "scan" not in behaviours:
         behaviours.append("scan")
         score += 30
@@ -340,6 +371,14 @@ def _one_session(s, learned=None, failed_login_rule=False):
         }
     )
     return stats
+
+
+def session_rows(session):
+    """{session: positions of its requests}, sessions in the order they first appear."""
+    where = {}
+    for i, k in enumerate(session):
+        where.setdefault(k, []).append(i)
+    return where
 
 
 def analyze_sessions(df, context_model=None, failed_login_rule=False):
@@ -370,13 +409,14 @@ def analyze_sessions(df, context_model=None, failed_login_rule=False):
         X, ordered = context_features(df.assign(proba=df["proba"] if "proba" in df else df["pred"].astype(float)))
         names, _ = predict_behaviours(context_model, X)
         d["_learned"] = pd.Series(names, index=ordered.index).reindex(d.index).values
-        learned = d.groupby("session")["_learned"].agg(lambda b: set(b) - {""})
-    sessions = pd.DataFrame(
-        [
-            _one_session(s, None if learned is None else learned[k], failed_login_rule) | {"session": k}
-            for k, s in d.groupby("session", sort=False)
-        ]
-    )
+        learned = d["_learned"].tolist()
+    cols = _session_columns(d)
+    rows = []
+    for k, where in session_rows(d["session"]).items():
+        s = {c: [v[i] for i in where] for c, v in cols.items()}
+        behaviours = None if learned is None else {learned[i] for i in where} - {""}
+        rows.append(_one_session(s, behaviours, failed_login_rule) | {"session": k})
+    sessions = pd.DataFrame(rows)
 
     # Mark the requests that make up each detected behaviour.
     flags = sessions.set_index("session")["behaviours"]

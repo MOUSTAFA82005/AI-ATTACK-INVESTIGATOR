@@ -338,6 +338,18 @@ def path_values(url):
     return [d for d in (_dec(seg) for seg in path.split("/")) if d and _CODE_CHARS & set(d)]
 
 
+def _probe_marks(path):
+    """(p_probe_ext, p_probe_path) of a decoded path."""
+    lp = path.lower().rstrip("/")
+    ext = any(lp.endswith(e) or (e + "/") in lp + "/" for e in _PROBE_EXT if e != ".log")
+    return int(ext), int(any(x in lp for x in _PROBE_PATHS) or bool(_SHELL_RE.search(lp)))
+
+
+def is_probe_path(url):
+    """The two probe features alone: the same answer as value_features(), without computing the other forty."""
+    return any(_probe_marks(_dec(str(url or "").split("?", 1)[0])))
+
+
 def value_features(method, url, body="", user_agent=""):
     """Site-independent numeric features for one request (see note above).
     Cached: the dashboard asks for the same request several times (detector, attack type, sessions, stage).
@@ -387,9 +399,7 @@ def _value_features(method, url, body, user_agent):
     f["p_kw_trav"] = sum(len(p.findall(path.lower())) for p in _COMPILED["trav"])
     f["p_bad_chars"] = sum(path.count(c) for c in "<>'\"`;|$")
     f["p_kw_xss"] = sum(len(p.findall(path.lower())) for p in _COMPILED["xss"])
-    lp = path.lower().rstrip("/")
-    f["p_probe_ext"] = int(any(lp.endswith(e) or (e + "/") in lp + "/" for e in _PROBE_EXT if e != ".log"))
-    f["p_probe_path"] = int(any(x in lp for x in _PROBE_PATHS) or bool(_SHELL_RE.search(lp)))
+    f["p_probe_ext"], f["p_probe_path"] = _probe_marks(path)
     # encoding tricks anywhere in the raw request
     f["double_encoded"] = int(bool(re.search(r"%25[0-9a-f]{2}", raw, re.I)))
     f["null_byte"] = int("%00" in raw or "\x00" in raw)
