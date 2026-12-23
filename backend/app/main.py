@@ -16,7 +16,7 @@ import numpy as np
 import pandas as pd
 from fastapi import Depends, FastAPI, File, HTTPException, Query, Request, UploadFile
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.exception_handlers import http_exception_handler
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -93,6 +93,28 @@ PAGES = {"/": "index.html", "/login": "login.html", "/signup": "login.html", "/a
 for _path, _file in PAGES.items():
     app.add_api_route(_path, (lambda f=_file: FileResponse(FRONTEND / f)), methods=["GET"], include_in_schema=False)
 app.mount("/static", StaticFiles(directory=FRONTEND / "static"), name="static")
+
+# Search engines: what to read (the public pages) and what to leave alone (the API, sign-in steps). The dashboard
+# stays readable on purpose: it carries noindex, which Google only sees if it may open the page.
+PUBLIC_PAGES = ("/", "/signup", "/privacy", "/terms")
+
+
+def _site(request: Request) -> str:
+    return (os.environ.get("AAI_PUBLIC_URL", "").strip().rstrip("/") or str(request.base_url).rstrip("/"))
+
+
+@app.get("/robots.txt", include_in_schema=False)
+def robots(request: Request):
+    return PlainTextResponse("User-agent: *\nDisallow: /api/\nDisallow: /auth/\n"
+                             f"Allow: /\n\nSitemap: {_site(request)}/sitemap.xml\n")
+
+
+@app.get("/sitemap.xml", include_in_schema=False)
+def sitemap(request: Request):
+    site = _site(request)
+    urls = "".join(f"<url><loc>{site}{p}</loc><priority>{'1.0' if p == '/' else '0.5'}</priority></url>" for p in PUBLIC_PAGES)
+    return Response('<?xml version="1.0" encoding="UTF-8"?>'
+                    f'<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">{urls}</urlset>', media_type="application/xml")
 
 
 @app.exception_handler(StarletteHTTPException)
