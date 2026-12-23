@@ -208,6 +208,11 @@ async def security(request: Request, call_next):
         response.headers.setdefault("Strict-Transport-Security", HSTS)
     if request.url.path.startswith(("/api/", "/me", "/investigate", "/analyze", "/login", "/signup", "/auth/")):
         response.headers["Cache-Control"] = "no-store"  # results never stay in the browser cache
+    elif request.url.path.startswith("/static/") and response.status_code == 200:
+        # CSS and JS carry ?v=<tag>, which changes with every release: the browser keeps them for a year.
+        # Pictures without a tag are kept for a day, so a new logo still shows up the next day.
+        versioned = "v" in request.query_params
+        response.headers["Cache-Control"] = "public, max-age=31536000, immutable" if versioned else "public, max-age=86400"
     return response
 
 
