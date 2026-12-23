@@ -142,8 +142,10 @@ main td code { white-space: nowrap; }
 .top-link, .side a, .menu a, .toc a, .crumb a, .guide-foot a, .copy { transition: color .2s, background-color .2s, border-color .25s; }
 .find input { transition: border-color .2s, box-shadow .2s; }
 /* A light line grows beside the guide under the pointer, and stays beside the open one. */
-.side a, .menu a { position: relative; }
-.side a::before, .menu a::before { content: ""; position: absolute; left: 0; top: 8px; bottom: 8px; width: 2px; border-radius: 2px; background: var(--accent); transform: scaleY(0); transition: transform .3s var(--ease); }
+.side a, .menu a { position: relative; padding-left: 20px; }  /* room for the bar, so it does not touch the edge or the text */
+.side .side-head, .menu .side-head { padding-left: 20px; }  /* headings line up with the link text */
+.side li + li, .menu li + li { margin-top: 3px; }  /* a hovered row does not touch the open one */
+.side a::before, .menu a::before { content: ""; position: absolute; left: 8px; top: 9px; bottom: 9px; width: 2px; border-radius: 2px; background: var(--accent); transform: scaleY(0); transition: transform .3s var(--ease); }
 .side a:hover::before, .menu a:hover::before, .side a[aria-current]::before, .menu a[aria-current]::before { transform: none; }
 .pager a, .cards a, .urgent { transition: border-color .2s, background .2s, transform .3s var(--ease); }
 .pager a:hover, .cards a:hover, .urgent:hover { transform: translateY(-3px); }
