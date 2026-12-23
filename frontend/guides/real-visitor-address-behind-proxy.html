@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0e0f12">
+<title>How to log the real visitor address behind Cloudflare or a proxy · TALON INVESTIGATOR</title>
+<meta name="description" content="Every visitor in your log has the same address? Set up Nginx or Apache to log the real one behind Cloudflare, a load balancer or Docker, without being fooled.">
+<link rel="canonical" href="https://talon-investigator.me/guides/real-visitor-address-behind-proxy">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="TALON INVESTIGATOR">
+<meta property="og:title" content="How to log the real visitor address behind Cloudflare or a proxy">
+<meta property="og:description" content="Every visitor in your log has the same address? Set up Nginx or Apache to log the real one behind Cloudflare, a load balancer or Docker, without being fooled.">
+<meta property="og:url" content="https://talon-investigator.me/guides/real-visitor-address-behind-proxy">
+<meta property="og:image" content="https://talon-investigator.me/static/img/share.png?v=2">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">[{"@context":"https://schema.org","@type":"TechArticle","headline":"How to log the real visitor address behind Cloudflare or a proxy","description":"Every visitor in your log has the same address? Set up Nginx or Apache to log the real one behind Cloudflare, a load balancer or Docker, without being fooled.","url":"https://talon-investigator.me/guides/real-visitor-address-behind-proxy","datePublished":"2026-12-24","dateModified":"2026-12-24","inLanguage":"en","image":"https://talon-investigator.me/static/img/share.png?v=2","author":{"@type":"Organization","name":"TALON INVESTIGATOR","url":"https://talon-investigator.me/"},"publisher":{"@type":"Organization","name":"TALON INVESTIGATOR","url":"https://talon-investigator.me/"}},{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Guides","item":"https://talon-investigator.me/guides"},{"@type":"ListItem","position":2,"name":"How to log the real visitor address behind Cloudflare or a proxy","item":"https://talon-investigator.me/guides/real-visitor-address-behind-proxy"}]}]</script>
+<link rel="icon" href="/static/img/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/static/css/base.css?v=ink79">
+<link rel="stylesheet" href="/static/css/guide.css?v=ink79">
+<script src="/static/js/guide.js?v=ink79" defer></script>
+</head>
+<body class="guide">
+<a class="skip" href="#content">Skip to the guide</a>
+<header class="top">
+  <div class="top-in">
+    <a class="brand" href="/">
+      <img class="mark" src="/static/img/mark.svg" width="34" height="34" alt="">
+      <span>TALON INVESTIGATOR</span>
+    </a>
+    <a class="top-link" href="/guides">Guides</a>
+    <span class="top-actions">
+      <a class="btn btn-small btn-ghost" href="/login">Log in</a>
+      <a class="btn btn-small btn-primary" href="/signup">Create account</a>
+    </span>
+  </div>
+</header>
+
+<details class="menu" id="menu">
+  <summary>Guides menu</summary>
+  <nav aria-label="Guides menu">
+    <div class="side-page">
+    <p class="side-head">On this page</p>
+    <ul>
+      <li><a href="#is-this-your-problem">1. Is this your problem?</a></li>
+      <li><a href="#nginx">2. Nginx</a></li>
+      <li><a href="#apache">3. Apache</a></li>
+      <li><a href="#never-believe-everybody">4. Never believe everybody</a></li>
+      <li><a href="#check-it">5. Check it</a></li>
+    </ul>
+    </div>
+    <ul>
+      <li><a href="/guides">All guides</a></li>
+    </ul>
+    <div class="side-group">
+    <p class="side-head">Start here</p>
+    <ul>
+      <li><a href="/guides/website-attacked-check-logs">My website was attacked</a></li>
+      <li><a href="/guides/where-to-find-access-logs">Where to find your logs</a></li>
+      <li><a href="/guides/how-to-read-an-access-log">How to read an access log</a></li>
+    </ul>
+    </div>
+    <div class="side-group">
+    <p class="side-head">Find an attack</p>
+    <ul>
+      <li><a href="/guides/find-sql-injection-in-access-log">Find SQL injection</a></li>
+      <li><a href="/guides/find-brute-force-in-nginx-apache-logs">Spot a brute-force attack</a></li>
+      <li><a href="/guides/find-xss-in-access-log">Find XSS attempts</a></li>
+      <li><a href="/guides/find-path-traversal-in-access-log">Find path traversal</a></li>
+      <li><a href="/guides/find-web-shell-in-access-log">Find a web shell</a></li>
+      <li><a href="/guides/find-id-enumeration-in-access-log">Find ID enumeration</a></li>
+      <li><a href="/guides/find-scanners-and-fake-bots">Find scanners and fake bots</a></li>
+    </ul>
+    </div>
+    <div class="side-group">
+    <p class="side-head">Protect your site</p>
+    <ul>
+      <li><a href="/guides/block-ip-address-nginx-apache">Block an address</a></li>
+      <li><a href="/guides/block-attacks-with-fail2ban">Block with fail2ban</a></li>
+      <li><a href="/guides/real-visitor-address-behind-proxy" aria-current="page">Real address behind a proxy</a></li>
+      <li><a href="/guides/make-access-log-more-useful">Make your log more useful</a></li>
+    </ul>
+    </div>
+    <div class="side-group">
+    <p class="side-head">Use TALON INVESTIGATOR</p>
+    <ul>
+      <li><a href="/guides/your-first-investigation">Your first investigation</a></li>
+      <li><a href="/guides/read-the-report">Read the report</a></li>
+      <li><a href="/guides/supported-log-formats">Supported log formats</a></li>
+      <li><a href="/guides/what-talon-can-miss">What it can miss</a></li>
+    </ul>
+    </div>
+    <div class="side-group">
+    <p class="side-head">Reference</p>
+    <ul>
+      <li><a href="/guides/attack-signs-cheat-sheet">Attack signs cheat sheet</a></li>
+      <li><a href="/guides/glossary">Glossary</a></li>
+    </ul>
+    </div>
+  </nav>
+</details>
+
+<div class="shell">
+  <aside class="side">
+    <nav aria-label="Guides">
+    <ul>
+      <li><a href="/guides">All guides</a></li>
+    </ul>
+    <div class="side-group">
+    <p class="side-head">Start here</p>
+    <ul>
+      <li><a href="/guides/website-attacked-check-logs">My website was attacked</a></li>
+      <li><a href="/guides/where-to-find-access-logs">Where to find your logs</a></li>
+      <li><a href="/guides/how-to-read-an-access-log">How to read an access log</a></li>
+    </ul>
+    </div>
+    <div class="side-group">
+    <p class="side-head">Find an attack</p>
+    <ul>
+      <li><a href="/guides/find-sql-injection-in-access-log">Find SQL injection</a></li>
+      <li><a href="/guides/find-brute-force-in-nginx-apache-logs">Spot a brute-force attack</a></li>
+      <li><a href="/guides/find-xss-in-access-log">Find XSS attempts</a></li>
+      <li><a href="/guides/find-path-traversal-in-access-log">Find path traversal</a></li>
+      <li><a href="/guides/find-web-shell-in-access-log">Find a web shell</a></li>
+      <li><a href="/guides/find-id-enumeration-in-access-log">Find ID enumeration</a></li>
+      <li><a href="/guides/find-scanners-and-fake-bots">Find scanners and fake bots</a></li>
+    </ul>
+    </div>
+    <div class="side-group">
+    <p class="side-head">Protect your site</p>
+    <ul>
+      <li><a href="/guides/block-ip-address-nginx-apache">Block an address</a></li>
+      <li><a href="/guides/block-attacks-with-fail2ban">Block with fail2ban</a></li>
+      <li><a href="/guides/real-visitor-address-behind-proxy" aria-current="page">Real address behind a proxy</a></li>
+      <li><a href="/guides/make-access-log-more-useful">Make your log more useful</a></li>
+    </ul>
+    </div>
+    <div class="side-group">
+    <p class="side-head">Use TALON INVESTIGATOR</p>
+    <ul>
+      <li><a href="/guides/your-first-investigation">Your first investigation</a></li>
+      <li><a href="/guides/read-the-report">Read the report</a></li>
+      <li><a href="/guides/supported-log-formats">Supported log formats</a></li>
+      <li><a href="/guides/what-talon-can-miss">What it can miss</a></li>
+    </ul>
+    </div>
+    <div class="side-group">
+    <p class="side-head">Reference</p>
+    <ul>
+      <li><a href="/guides/attack-signs-cheat-sheet">Attack signs cheat sheet</a></li>
+      <li><a href="/guides/glossary">Glossary</a></li>
+    </ul>
+    </div>
+    </nav>
+  </aside>
+
+  <main id="content" tabindex="-1">
+<p class="crumb"><a href="/guides">Guides</a><span aria-hidden="true">/</span>Protect your site</p>
+<h1>How to log the real visitor address behind Cloudflare or a proxy</h1>
+<p class="updated">Last updated 24 December 2026</p>
+<p>If a proxy, a load balancer or Cloudflare stands in front of your site, your server talks only to <em>it</em>. The log then shows the same few addresses for everybody, and you cannot tell an attacker from a customer.</p>
+
+<h2 id="is-this-your-problem">1. Is this your problem?</h2>
+<pre class="cmd" tabindex="0" aria-label="Command"><code>awk '{print $1}' access.log | sort | uniq -c | sort -rn | head -n 3</code></pre>
+<pre class="out" tabindex="0" aria-label="Example output"><code>    182 198.51.100.23
+     60 203.0.113.83
+     40 198.51.100.140</code></pre>
+<p>This example is healthy: many visitors, many addresses. If nearly all your lines share one address, or it starts with <code>10.</code>, <code>172.16.</code> to <code>172.31.</code>, or <code>192.168.</code>, you are looking at your own proxy.</p>
+
+<h2 id="nginx">2. Nginx</h2>
+<p>The proxy passes the real address in a header, usually <code>X-Forwarded-For</code>. Tell Nginx which proxy it may believe. This goes in the <code>http</code> block:</p>
+<pre class="code" tabindex="0" aria-label="Example to copy"><code>set_real_ip_from 10.0.0.5;          # the address of your proxy
+real_ip_header   X-Forwarded-For;</code></pre>
+<p>For Cloudflare the header is <code>CF-Connecting-IP</code>, and you need one <code>set_real_ip_from</code> line for each range in <a href="https://www.cloudflare.com/ips/" rel="noopener noreferrer">Cloudflare's list</a>.</p>
+
+<h2 id="apache">3. Apache</h2>
+<pre class="code" tabindex="0" aria-label="Example to copy"><code>RemoteIPHeader X-Forwarded-For
+RemoteIPInternalProxy 10.0.0.5</code></pre>
+<p>Turn the module on with <code>sudo a2enmod remoteip</code>. Then change <code>%h</code> to <code>%a</code> in your <code>LogFormat</code> line, or the log goes on showing the proxy.</p>
+
+<h2 id="never-believe-everybody">4. Never believe everybody</h2>
+<p>Any visitor can send an <code>X-Forwarded-For</code> header with an address they made up. If you trust all senders, for example with <code>set_real_ip_from 0.0.0.0/0</code>, an attacker can appear under a new address with each request, or put the blame on somebody else. List only your own proxies.</p>
+<p>For the same reason, the server should accept web traffic only from the proxy. Otherwise an attacker who finds its address goes around the proxy and everything it blocks.</p>
+
+<h2 id="check-it">5. Check it</h2>
+<p>Reload the server, open the site from your phone without Wi-Fi, and read the last lines of the log. You should see the phone's address, not the proxy's.</p>
+<p>Older lines cannot be repaired. When you study an attack from before the change, ask the proxy's own log for the addresses.</p>
+
+<aside class="guide-try" aria-labelledby="try">
+<h2 id="try">Let TALON INVESTIGATOR read it for you</h2>
+<p>Upload the log, and see who attacked, what they tried and which requests prove it. The free plan takes logs up to 10 MB.</p>
+<a class="btn btn-primary" href="/signup">Try it free</a>
+</aside>
+
+<nav class="pager" aria-label="Previous and next guide">
+<a class="prev" href="/guides/block-attacks-with-fail2ban"><small>Previous</small>Block with fail2ban</a>
+<a class="next" href="/guides/make-access-log-more-useful"><small>Next</small>Make your log more useful</a>
+</nav>
+
+<footer class="guide-foot"><a href="/">Home</a><a href="/privacy">Privacy Policy</a><a href="/terms">Terms of Use</a><span>© 2026 TALON INVESTIGATOR</span></footer>
+  </main>
+
+  <aside class="toc">
+    <nav aria-label="On this page">
+    <p class="side-head">On this page</p>
+    <ul>
+      <li><a href="#is-this-your-problem">1. Is this your problem?</a></li>
+      <li><a href="#nginx">2. Nginx</a></li>
+      <li><a href="#apache">3. Apache</a></li>
+      <li><a href="#never-believe-everybody">4. Never believe everybody</a></li>
+      <li><a href="#check-it">5. Check it</a></li>
+    </ul>
+    </nav>
+  </aside>
+</div>
+</body>
+</html>

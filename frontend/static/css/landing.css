@@ -281,7 +281,7 @@ main > section:not(.hero):not(.marquee):not(.stats) { margin-top: 140px; }
 .status.ok .status-dot { background: var(--clean); color: rgba(236, 243, 242, .6); animation: pulse-ring 1.8s infinite; }
 .status.warn .status-dot { background: var(--warn); }
 .status.bad .status-dot { background: var(--threat); }
-.foot-cols { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 24px; }
+.foot-cols { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 24px; }
 .foot-cols h4 { margin: 0 0 14px; font: 600 13px/1 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--text); }
 .foot-cols a { display: block; padding: 5px 0; color: var(--muted); text-decoration: none; font-size: 14.5px; transition: color .2s, transform .2s; }
 .foot-cols a:hover { color: var(--text); transform: translateX(3px); }

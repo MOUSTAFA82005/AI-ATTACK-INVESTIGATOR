@@ -90,13 +90,18 @@ if os.environ.get("AAI_ADMIN_EMAIL"):  # hosted demo only; on a laptop use: pyth
 # The pages hold no data: they ask the API, which checks the login on every call.
 PAGES = {"/": "index.html", "/login": "login.html", "/signup": "login.html", "/app": "app.html",
          "/privacy": "privacy.html", "/terms": "terms.html"}
+# How-to guides: public pages for people who search for the problem, not for our name.
+# Written by tools/guides/build.py: frontend/guides/<name>.html is /guides/<name>.
+GUIDES = {"/guides": "guides/index.html",
+          **{f"/guides/{p.stem}": f"guides/{p.name}" for p in sorted((FRONTEND / "guides").glob("*.html")) if p.stem != "index"}}
+PAGES.update(GUIDES)
 for _path, _file in PAGES.items():
     app.add_api_route(_path, (lambda f=_file: FileResponse(FRONTEND / f)), methods=["GET"], include_in_schema=False)
 app.mount("/static", StaticFiles(directory=FRONTEND / "static"), name="static")
 
 # Search engines: what to read (the public pages) and what to leave alone (the API, sign-in steps). The dashboard
 # stays readable on purpose: it carries noindex, which Google only sees if it may open the page.
-PUBLIC_PAGES = ("/", "/signup", "/privacy", "/terms")
+PUBLIC_PAGES = ("/", *GUIDES, "/signup", "/privacy", "/terms")
 
 
 def _site(request: Request) -> str:

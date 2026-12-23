@@ -1,0 +1,64 @@
+title: How to find a web shell in an access log
+short: Find a web shell
+group: Find an attack
+card: The back door an attacker leaves behind.
+description: A web shell is a file an attacker leaves on your site to run commands. How to find it in the access log and on disk, and how to remove it safely.
+---
+<p>A web shell is a small page the attacker puts on your server. When they open it with a command in the address, your server runs that command. It is how a single mistake turns into a lasting way in, and it survives a password change.</p>
+
+<h2>What it looks like</h2>
+<ul>
+<li>A script where only pictures belong: <code>/uploads/img_0142.php</code></li>
+<li>Commands in the address: <code>?c=id</code>, <code>?cmd=whoami</code>, <code>uname+-a</code></li>
+<li>A page that only one visitor ever opens</li>
+<li>Many POST requests to a page that has no form</li>
+</ul>
+
+<h2>1. Scripts in folders for uploads</h2>
+{{note}}
+```show
+grep -iE "/(uploads?|files|images|media|tmp|cache)/[^ ?]*\.(php|phtml|phar|jsp|aspx?)" access.log | awk '{print $1, $6, $7, $9, $10}'
+```
+<p>On a healthy site this prints nothing. Here it is a clear find: a "picture" that takes commands and answers them.</p>
+
+<h2>2. Commands in the address</h2>
+```run
+grep -iE "[?&][a-z_]{1,12}=(id|whoami|uname|ls|cat|wget|curl|nc|bash|sh|powershell)(%20|\+|&| )" access.log
+```
+
+<h2>3. Pages only one address uses</h2>
+<p>A shell with an innocent name still has only one visitor. This lists pages that received data from a single address:</p>
+```show
+awk '$6 == "\"POST" {split($7, p, "?"); if (!seen[p[1], $1]++) n[p[1]]++} END {for (x in n) if (n[x] == 1) print x}' access.log
+```
+
+<h2>4. Find how it got there</h2>
+<p>Read what the address did just before the first visit to the file:</p>
+```show
+grep -F '198.51.100.88 ' access.log | awk '{print $4, $6, $7, $9}' | head -n 4
+```
+<p>The upload form refused the first try with <code>403</code> and took the second. That form is the hole. Until it is fixed, removing the shell changes nothing.</p>
+
+<h2>5. Search the disk too</h2>
+<p>The log shows only shells that were used while it was written. Look for scripts in the upload folder, and for files changed lately:</p>
+```code
+find /var/www/shop/uploads -type f \( -name "*.php*" -o -name "*.phar" \)
+find /var/www/shop -type f -name "*.php" -mtime -30
+grep -RlE "(eval|system|shell_exec|passthru|base64_decode)\s*\(" /var/www/shop --include="*.php"
+```
+<p>The last command also finds honest code. Compare what it lists with a clean copy of your site.</p>
+
+<h2>6. Remove it, in this order</h2>
+<ol>
+<li><strong>Save a copy</strong> of the shell and the logs, for evidence.</li>
+<li><strong>Close the hole</strong> that let it in.</li>
+<li><strong>Rebuild from a clean copy.</strong> Whoever had a shell could have changed any file the web server can write. Deleting one file is not enough.</li>
+<li><strong>Change every password and key</strong> on that server.</li>
+<li><strong>Look for other ways back in:</strong> new accounts, SSH keys and scheduled jobs.</li>
+</ol>
+<p>Then stop scripts from running in the upload folder at all. In Nginx, put this above your PHP block:</p>
+```code
+location ~* ^/uploads/.*\.(php|phtml|phar)$ {
+    deny all;
+}
+```

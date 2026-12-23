@@ -1,0 +1,46 @@
+title: Your first investigation with TALON INVESTIGATOR
+short: Your first investigation
+group: Use TALON INVESTIGATOR
+card: Create an account and upload a log.
+description: Create a free account, upload an access log and get your first report: which file to choose, sensitive or quiet mode, and what the free plan includes.
+---
+<p>You need an access log and an e-mail address. The report is usually ready in under a minute.</p>
+
+<h2>1. Create an account</h2>
+<p>Open <a href="/signup">Create account</a>, choose a user name and a password, and type the 6-digit code we send to your e-mail. You can also use Google or GitHub. Each time you log in you get a new code, so a stolen password alone does not open your account.</p>
+
+<h2>2. Get your log</h2>
+<p>If you are not sure where it is, see <a href="/guides/where-to-find-access-logs">where to find your logs</a>. On the free plan a file can be up to 10 MB, which is about 50,000 requests in a typical log. For a bigger log, take the part around the attack:</p>
+```code
+grep -F '14/Dec/2026:09' access.log > one-hour.log
+```
+<p>Or the newest lines:</p>
+```code
+tail -n 40000 access.log > latest.log
+```
+<p>Upload only logs you are allowed to analyse. They hold the addresses of your visitors.</p>
+
+<h2>3. Upload it</h2>
+<p>Press <strong>New investigation</strong> and drop the file on the page.</p>
+{{img:new-investigation.webp|The New investigation page, with a log file chosen and the two modes on the right}}
+<p>Then choose how eager the detector should be:</p>
+<ul>
+<li><strong>Sensitive</strong> is the normal choice. It catches more.</li>
+<li><strong>Quiet</strong> marks a request only when the score is higher. You get fewer false alarms and miss more attacks. Try it when a busy site gives you too much to read.</li>
+</ul>
+<p>Press <strong>Investigate</strong>.</p>
+
+<h2>4. Look at the result</h2>
+{{img:report-summary.webp|The summary of a report: 312 attack requests and 8 suspicious visitors out of 70}}
+<p>This is the report for the made-up log used in these guides. The first card gives the answer in one line. The next page explains <a href="/guides/read-the-report">how to read the rest</a>.</p>
+
+<h2>What the free plan includes</h2>
+<ul>
+<li>10 investigations a month, counted again from the 1st</li>
+<li>Logs up to 10 MB</li>
+<li>The attack requests, their type, and the attackers in the log</li>
+</ul>
+<p>Reports are not saved on our server on the free plan. Your last one stays in your own browser for 24 hours. The paid plans, with fixes, block rules and saved reports, are coming soon.</p>
+
+<h2>What happens to your file</h2>
+<p>The log is analysed in memory and is not stored. Passwords, tokens and card numbers are masked in the result. The <a href="/privacy">privacy policy</a> has the details.</p>

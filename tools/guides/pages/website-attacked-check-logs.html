@@ -1,0 +1,81 @@
+title: My website was attacked: what to check in the logs first
+short: My website was attacked
+group: Start here
+card: A calm checklist for the first hour.
+description: A calm, ordered checklist for the first hour after an attack: save the logs, find who came, see what they reached, and decide what to do next.
+---
+<p>Something is wrong with your site and you think somebody attacked it. The access log is the best place to start, because it holds a line for every request. Work through these steps in order.</p>
+
+<h2>1. Save the logs before anything else</h2>
+<p>Servers delete old logs by themselves, often after one or two weeks, and an attacker who got in may delete them too. Copy them now, and keep a copy on another machine:</p>
+```code
+mkdir -p ~/incident
+sudo cp -a /var/log/nginx ~/incident/
+sudo chown -R "$USER" ~/incident
+```
+<p>For Apache, copy <code>/var/log/apache2</code> or <code>/var/log/httpd</code>. If the server is a virtual machine, take a snapshot of the disk as well. Do not reinstall or restore the site yet: that wipes the evidence of how they got in.</p>
+<p>Older logs are compressed. This joins them all into one file to search, though not in time order:</p>
+```code
+zcat -f ~/incident/nginx/access.log* > ~/incident/all.log
+cd ~/incident
+```
+<p>From here on, write <code>all.log</code> in place of <code>access.log</code> to search everything at once.</p>
+{{note}}
+
+<h2>2. See who made the most requests</h2>
+```show
+awk '{print $1}' access.log | sort | uniq -c | sort -rn | head -n 5
+```
+<p>One address far above the rest is worth a look. It can also be a search engine, your own monitoring, or a proxy in front of your site, so look before you block. And a careful attacker needs few requests: the one who took the user table in this example, further down, made only ten and is not on this list.</p>
+
+<h2>3. Find who was looking for a way in</h2>
+<p>Scanners ask for files that do not exist, so they collect <code>404</code> answers:</p>
+```show
+awk '$9 == 404 {print $1}' access.log | sort | uniq -c | sort -rn | head -n 5
+```
+<p>Every public site is scanned all the time, so this alone is not a break-in. What matters is whether one of those requests found something:</p>
+```show
+grep -E "/\.env|/\.git|/\.aws|\.sql|\.bak|\.zip" access.log | awk '$9 == 200 {print $1, $7, $10}'
+```
+<p>No output is good news. Here one line appears: somebody got hold of an <code>.env</code> file, which holds passwords. When this happens to you, open that address yourself: some sites answer <code>200</code> for every page. If the file is really there, everything inside it is public. Change every password and key in it.</p>
+
+<h2>4. Look for the most common attacks</h2>
+<p><strong>Attacks on the database.</strong> Search for the clear signs, then follow <a href="/guides/find-sql-injection-in-access-log">how to find SQL injection in an access log</a>:</p>
+```show
+grep -iE "union.{1,20}select|information_schema|(sleep|benchmark)(\(|%28)|waitfor" access.log | awk '{print $1}' | sort | uniq -c
+```
+<p><strong>Password guessing.</strong> Count refused logins per address, then follow <a href="/guides/find-brute-force-in-nginx-apache-logs">how to spot a brute-force attack</a>:</p>
+```show
+awk '$6 == "\"POST" && $7 ~ /login/ && $9 == 401 {print $1}' access.log | sort | uniq -c | sort -rn | head -n 3
+```
+
+<h2>5. Check what left, and what was put in</h2>
+<p>Unusually large answers can be data going out. Change 15000 to something well above your normal page size:</p>
+```show
+awk '$10 > 15000 {print $10, $1, $7}' access.log | sort -rn
+```
+<p>The largest is the user table leaving through a product page. The <code>orders.csv</code> line is an ordinary export.</p>
+<p>Then list the pages that receive data. A file you do not recognise, above all a <code>.php</code> file in an uploads folder, can be a <a href="/guides/find-web-shell-in-access-log">web shell</a>, a back door the attacker left:</p>
+```show
+awk '$6 == "\"POST" {print $7, $9}' access.log | sort | uniq -c | sort -rn
+```
+
+<h2>6. Write the story of each attacker</h2>
+<p>For each address that looks bad, read all its requests in order:</p>
+```show
+grep -F '203.0.113.45 ' access.log | awk '{print $4, $7, $9, $10}' | head -n 4
+```
+<p>Write down four things: when it started, what it tried, what it reached, and when it ended. This tells you what to fix, and it is what your host, your team or the police will ask for.</p>
+<p>Did they get in another way? See <a href="/guides/find-path-traversal-in-access-log">path traversal</a>, <a href="/guides/find-id-enumeration-in-access-log">ID enumeration</a> and <a href="/guides/find-xss-in-access-log">XSS</a>, or start from the <a href="/guides/attack-signs-cheat-sheet">list of attack signs</a>.</p>
+
+<h2>7. Act, in this order</h2>
+<ol>
+  <li><strong>Close the hole.</strong> Fix the page or update the plugin they used. If you cannot do it quickly, take that page offline.</li>
+  <li><strong>Change the secrets.</strong> Passwords, API keys and database logins that they could have seen. End all open sessions.</li>
+  <li><strong><a href="/guides/block-ip-address-nginx-apache">Block the addresses</a></strong> as a short-term help. Attackers change addresses easily, so never stop here.</li>
+  <li><strong>Restore a clean copy</strong> if files were changed, from before the first bad request.</li>
+  <li><strong>Tell the people affected</strong> if personal data was taken. Many countries set a deadline for this. Under the GDPR, the authority must normally be told within 72 hours.</li>
+</ol>
+
+<h2>What the log cannot tell you</h2>
+<p>An access log does not hold what was typed in forms, and it does not show attacks that came another way, such as SSH or a stolen hosting password. If the site changed and the log looks clean, check those next. If payment or health data is involved, get a professional.</p>

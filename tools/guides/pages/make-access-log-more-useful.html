@@ -1,0 +1,45 @@
+title: Make your access log more useful before the next attack
+short: Make your log more useful
+group: Protect your site
+card: Four changes to make before the next attack.
+description: Small changes to the Nginx or Apache log format that help after an attack: response time, longer history, a copy elsewhere, and a warning about bodies.
+---
+<p>After an attack, the log you have is the log you set up months before. These four changes take ten minutes.</p>
+
+<h2>1. Add the time each request took</h2>
+<p>Slow answers give away attacks that make the database wait, and pages that are easy to overload. In Nginx, in the <code>http</code> block:</p>
+```code
+log_format timed '$remote_addr - $remote_user [$time_local] "$request" '
+                 '$status $body_bytes_sent "$http_referer" "$http_user_agent" $request_time';
+access_log /var/log/nginx/access.log timed;
+```
+<p>In Apache, <code>%D</code> gives the time in microseconds:</p>
+```code
+LogFormat "%h %l %u %t \"%r\" %>s %O \"%{Referer}i\" \"%{User-Agent}i\" %D" timed
+CustomLog ${APACHE_LOG_DIR}/access.log timed
+```
+<p>The new field comes last, so every command in these guides goes on working. Some log tools expect the plain <em>combined</em> format, and TALON INVESTIGATOR is one of them. For those, cut the last field off first:</p>
+```code
+sed -E 's/ [0-9.]+$//' access.log > for-upload.log
+```
+
+<h2>2. Keep it longer</h2>
+<p>Break-ins are often noticed weeks later. On most Linux systems <code>logrotate</code> decides how long logs stay. In <code>/etc/logrotate.d/nginx</code>, keep ninety days:</p>
+```code
+daily
+rotate 90
+compress
+```
+<p>The log holds personal data, so do not keep it forever either. Choose a time you can explain, and write it in your privacy policy.</p>
+
+<h2>3. Send a copy somewhere else</h2>
+<p>Whoever takes over the server can also clean the log. Copy it every night to a machine this server cannot delete from, for example one that <em>fetches</em> the file by itself.</p>
+
+<h2>4. Think twice about request bodies</h2>
+<p>An access log does not show what was sent in forms, and that hides attacks. You can add <code>$request_body</code> in Nginx, but the file will then hold passwords and card numbers in clear text. If you do it at all:</p>
+<ul>
+<li>Do it for one page and for a few days.</li>
+<li>Never do it for login, payment or profile pages.</li>
+<li>Let only administrators read the file, and delete it afterwards.</li>
+</ul>
+<p>For most sites it is safer to write failed logins and refused actions into the application's own log, without the content.</p>

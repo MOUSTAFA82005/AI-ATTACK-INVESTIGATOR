@@ -1,0 +1,37 @@
+title: Web attack glossary in plain words
+short: Glossary
+group: Reference
+card: The words, in plain English.
+description: Short, plain explanations of the words used in web security and log analysis, from access log and brute force to WAF, web shell and zero-day.
+---
+<p>The words you meet when you read about web attacks, each in a sentence or two.</p>
+<dl>
+<dt>Access log</dt><dd>The file where a web server writes one line for every request. See <a href="/guides/how-to-read-an-access-log">how to read it</a>.</dd>
+<dt>Botnet</dt><dd>Many infected computers controlled by one person, used to attack from many addresses at once.</dd>
+<dt>Brute force</dt><dd>Trying passwords one after another until one works. See <a href="/guides/find-brute-force-in-nginx-apache-logs">how to spot it</a>.</dd>
+<dt>Command injection</dt><dd>Making a website run a command on its server by hiding it inside ordinary input.</dd>
+<dt>Credential stuffing</dt><dd>Trying user names and passwords that leaked from another site, because people use the same one twice.</dd>
+<dt>CVE</dt><dd>A public number for one known security hole, such as CVE-2021-44228 for Log4Shell.</dd>
+<dt>CWE</dt><dd>A public number for a <em>kind</em> of mistake. CWE-89 is SQL injection.</dd>
+<dt>DDoS</dt><dd>Flooding a site with traffic from many places until it stops answering.</dd>
+<dt>Exploit</dt><dd>The exact steps or code that make use of a security hole.</dd>
+<dt>False positive</dt><dd>A false alarm: something harmless marked as an attack.</dd>
+<dt>IDOR</dt><dd>Reading other people's records by changing a number in the address. See <a href="/guides/find-id-enumeration-in-access-log">ID enumeration</a>.</dd>
+<dt>Indicator of compromise</dt><dd>A trace that shows a system was broken into, such as an unknown file or address.</dd>
+<dt>Log rotation</dt><dd>Closing the log every day or week and starting a new one, while the oldest are deleted.</dd>
+<dt>OWASP</dt><dd>A non-profit that publishes free guides on web security, among them the Top 10 list of risks.</dd>
+<dt>Path traversal</dt><dd>Using <code>../</code> to reach files outside the website's folder. See <a href="/guides/find-path-traversal-in-access-log">how to find it</a>.</dd>
+<dt>Payload</dt><dd>The part of a request that carries the attack.</dd>
+<dt>Prepared statement</dt><dd>A database query where input is kept apart from the command. It is the real cure for SQL injection.</dd>
+<dt>Rate limit</dt><dd>A cap on how many requests one address may send in a given time.</dd>
+<dt>Recon</dt><dd>Reconnaissance: looking around for a way in before the attack itself.</dd>
+<dt>Reverse proxy</dt><dd>A server that stands in front of yours and passes requests on. See <a href="/guides/real-visitor-address-behind-proxy">what it does to your log</a>.</dd>
+<dt>SQL injection</dt><dd>Slipping pieces of a database query into input. See <a href="/guides/find-sql-injection-in-access-log">how to find it</a>.</dd>
+<dt>SSRF</dt><dd>Making your server fetch an address the attacker cannot reach, often inside your own network.</dd>
+<dt>Status code</dt><dd>The three-digit answer of the server, such as <code>200</code>, <code>404</code> or <code>500</code>.</dd>
+<dt>User agent</dt><dd>The name a browser or program gives itself. It can be anything.</dd>
+<dt>WAF</dt><dd>Web application firewall: a filter in front of a site that refuses requests that look like attacks.</dd>
+<dt>Web shell</dt><dd>A file left on a server that runs the attacker's commands. See <a href="/guides/find-web-shell-in-access-log">how to find one</a>.</dd>
+<dt>XSS</dt><dd>Cross-site scripting: getting code to run in another visitor's browser. See <a href="/guides/find-xss-in-access-log">how to find attempts</a>.</dd>
+<dt>Zero-day</dt><dd>A hole that attackers use before a fix exists.</dd>
+</dl>

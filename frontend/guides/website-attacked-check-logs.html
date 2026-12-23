@@ -1,0 +1,277 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0e0f12">
+<title>My website was attacked: what to check in the logs first · TALON INVESTIGATOR</title>
+<meta name="description" content="A calm, ordered checklist for the first hour after an attack: save the logs, find who came, see what they reached, and decide what to do next.">
+<link rel="canonical" href="https://talon-investigator.me/guides/website-attacked-check-logs">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="TALON INVESTIGATOR">
+<meta property="og:title" content="My website was attacked: what to check in the logs first">
+<meta property="og:description" content="A calm, ordered checklist for the first hour after an attack: save the logs, find who came, see what they reached, and decide what to do next.">
+<meta property="og:url" content="https://talon-investigator.me/guides/website-attacked-check-logs">
+<meta property="og:image" content="https://talon-investigator.me/static/img/share.png?v=2">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">[{"@context":"https://schema.org","@type":"TechArticle","headline":"My website was attacked: what to check in the logs first","description":"A calm, ordered checklist for the first hour after an attack: save the logs, find who came, see what they reached, and decide what to do next.","url":"https://talon-investigator.me/guides/website-attacked-check-logs","datePublished":"2026-12-24","dateModified":"2026-12-24","inLanguage":"en","image":"https://talon-investigator.me/static/img/share.png?v=2","author":{"@type":"Organization","name":"TALON INVESTIGATOR","url":"https://talon-investigator.me/"},"publisher":{"@type":"Organization","name":"TALON INVESTIGATOR","url":"https://talon-investigator.me/"}},{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Guides","item":"https://talon-investigator.me/guides"},{"@type":"ListItem","position":2,"name":"My website was attacked: what to check in the logs first","item":"https://talon-investigator.me/guides/website-attacked-check-logs"}]}]</script>
+<link rel="icon" href="/static/img/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/static/css/base.css?v=ink79">
+<link rel="stylesheet" href="/static/css/guide.css?v=ink79">
+<script src="/static/js/guide.js?v=ink79" defer></script>
+</head>
+<body class="guide">
+<a class="skip" href="#content">Skip to the guide</a>
+<header class="top">
+  <div class="top-in">
+    <a class="brand" href="/">
+      <img class="mark" src="/static/img/mark.svg" width="34" height="34" alt="">
+      <span>TALON INVESTIGATOR</span>
+    </a>
+    <a class="top-link" href="/guides">Guides</a>
+    <span class="top-actions">
+      <a class="btn btn-small btn-ghost" href="/login">Log in</a>
+      <a class="btn btn-small btn-primary" href="/signup">Create account</a>
+    </span>
+  </div>
+</header>
+
+<details class="menu" id="menu">
+  <summary>Guides menu</summary>
+  <nav aria-label="Guides menu">
+    <div class="side-page">
+    <p class="side-head">On this page</p>
+    <ul>
+      <li><a href="#save-the-logs-before-anything-else">1. Save the logs before anything else</a></li>
+      <li><a href="#see-who-made-the-most-requests">2. See who made the most requests</a></li>
+      <li><a href="#find-who-was-looking-for-a-way-in">3. Find who was looking for a way in</a></li>
+      <li><a href="#look-for-the-most-common-attacks">4. Look for the most common attacks</a></li>
+      <li><a href="#check-what-left-and-what-was-put-in">5. Check what left, and what was put in</a></li>
+      <li><a href="#write-the-story-of-each-attacker">6. Write the story of each attacker</a></li>
+      <li><a href="#act-in-this-order">7. Act, in this order</a></li>
+      <li><a href="#what-the-log-cannot-tell-you">What the log cannot tell you</a></li>
+    </ul>
+    </div>
+    <ul>
+      <li><a href="/guides">All guides</a></li>
+    </ul>
+    <div class="side-group">
+    <p class="side-head">Start here</p>
+    <ul>
+      <li><a href="/guides/website-attacked-check-logs" aria-current="page">My website was attacked</a></li>
+      <li><a href="/guides/where-to-find-access-logs">Where to find your logs</a></li>
+      <li><a href="/guides/how-to-read-an-access-log">How to read an access log</a></li>
+    </ul>
+    </div>
+    <div class="side-group">
+    <p class="side-head">Find an attack</p>
+    <ul>
+      <li><a href="/guides/find-sql-injection-in-access-log">Find SQL injection</a></li>
+      <li><a href="/guides/find-brute-force-in-nginx-apache-logs">Spot a brute-force attack</a></li>
+      <li><a href="/guides/find-xss-in-access-log">Find XSS attempts</a></li>
+      <li><a href="/guides/find-path-traversal-in-access-log">Find path traversal</a></li>
+      <li><a href="/guides/find-web-shell-in-access-log">Find a web shell</a></li>
+      <li><a href="/guides/find-id-enumeration-in-access-log">Find ID enumeration</a></li>
+      <li><a href="/guides/find-scanners-and-fake-bots">Find scanners and fake bots</a></li>
+    </ul>
+    </div>
+    <div class="side-group">
+    <p class="side-head">Protect your site</p>
+    <ul>
+      <li><a href="/guides/block-ip-address-nginx-apache">Block an address</a></li>
+      <li><a href="/guides/block-attacks-with-fail2ban">Block with fail2ban</a></li>
+      <li><a href="/guides/real-visitor-address-behind-proxy">Real address behind a proxy</a></li>
+      <li><a href="/guides/make-access-log-more-useful">Make your log more useful</a></li>
+    </ul>
+    </div>
+    <div class="side-group">
+    <p class="side-head">Use TALON INVESTIGATOR</p>
+    <ul>
+      <li><a href="/guides/your-first-investigation">Your first investigation</a></li>
+      <li><a href="/guides/read-the-report">Read the report</a></li>
+      <li><a href="/guides/supported-log-formats">Supported log formats</a></li>
+      <li><a href="/guides/what-talon-can-miss">What it can miss</a></li>
+    </ul>
+    </div>
+    <div class="side-group">
+    <p class="side-head">Reference</p>
+    <ul>
+      <li><a href="/guides/attack-signs-cheat-sheet">Attack signs cheat sheet</a></li>
+      <li><a href="/guides/glossary">Glossary</a></li>
+    </ul>
+    </div>
+  </nav>
+</details>
+
+<div class="shell">
+  <aside class="side">
+    <nav aria-label="Guides">
+    <ul>
+      <li><a href="/guides">All guides</a></li>
+    </ul>
+    <div class="side-group">
+    <p class="side-head">Start here</p>
+    <ul>
+      <li><a href="/guides/website-attacked-check-logs" aria-current="page">My website was attacked</a></li>
+      <li><a href="/guides/where-to-find-access-logs">Where to find your logs</a></li>
+      <li><a href="/guides/how-to-read-an-access-log">How to read an access log</a></li>
+    </ul>
+    </div>
+    <div class="side-group">
+    <p class="side-head">Find an attack</p>
+    <ul>
+      <li><a href="/guides/find-sql-injection-in-access-log">Find SQL injection</a></li>
+      <li><a href="/guides/find-brute-force-in-nginx-apache-logs">Spot a brute-force attack</a></li>
+      <li><a href="/guides/find-xss-in-access-log">Find XSS attempts</a></li>
+      <li><a href="/guides/find-path-traversal-in-access-log">Find path traversal</a></li>
+      <li><a href="/guides/find-web-shell-in-access-log">Find a web shell</a></li>
+      <li><a href="/guides/find-id-enumeration-in-access-log">Find ID enumeration</a></li>
+      <li><a href="/guides/find-scanners-and-fake-bots">Find scanners and fake bots</a></li>
+    </ul>
+    </div>
+    <div class="side-group">
+    <p class="side-head">Protect your site</p>
+    <ul>
+      <li><a href="/guides/block-ip-address-nginx-apache">Block an address</a></li>
+      <li><a href="/guides/block-attacks-with-fail2ban">Block with fail2ban</a></li>
+      <li><a href="/guides/real-visitor-address-behind-proxy">Real address behind a proxy</a></li>
+      <li><a href="/guides/make-access-log-more-useful">Make your log more useful</a></li>
+    </ul>
+    </div>
+    <div class="side-group">
+    <p class="side-head">Use TALON INVESTIGATOR</p>
+    <ul>
+      <li><a href="/guides/your-first-investigation">Your first investigation</a></li>
+      <li><a href="/guides/read-the-report">Read the report</a></li>
+      <li><a href="/guides/supported-log-formats">Supported log formats</a></li>
+      <li><a href="/guides/what-talon-can-miss">What it can miss</a></li>
+    </ul>
+    </div>
+    <div class="side-group">
+    <p class="side-head">Reference</p>
+    <ul>
+      <li><a href="/guides/attack-signs-cheat-sheet">Attack signs cheat sheet</a></li>
+      <li><a href="/guides/glossary">Glossary</a></li>
+    </ul>
+    </div>
+    </nav>
+  </aside>
+
+  <main id="content" tabindex="-1">
+<p class="crumb"><a href="/guides">Guides</a><span aria-hidden="true">/</span>Start here</p>
+<h1>My website was attacked: what to check in the logs first</h1>
+<p class="updated">Last updated 24 December 2026</p>
+<p>Something is wrong with your site and you think somebody attacked it. The access log is the best place to start, because it holds a line for every request. Work through these steps in order.</p>
+
+<h2 id="save-the-logs-before-anything-else">1. Save the logs before anything else</h2>
+<p>Servers delete old logs by themselves, often after one or two weeks, and an attacker who got in may delete them too. Copy them now, and keep a copy on another machine:</p>
+<pre class="code" tabindex="0" aria-label="Example to copy"><code>mkdir -p ~/incident
+sudo cp -a /var/log/nginx ~/incident/
+sudo chown -R "$USER" ~/incident</code></pre>
+<p>For Apache, copy <code>/var/log/apache2</code> or <code>/var/log/httpd</code>. If the server is a virtual machine, take a snapshot of the disk as well. Do not reinstall or restore the site yet: that wipes the evidence of how they got in.</p>
+<p>Older logs are compressed. This joins them all into one file to search, though not in time order:</p>
+<pre class="code" tabindex="0" aria-label="Example to copy"><code>zcat -f ~/incident/nginx/access.log* &gt; ~/incident/all.log
+cd ~/incident</code></pre>
+<p>From here on, write <code>all.log</code> in place of <code>access.log</code> to search everything at once.</p>
+<p class="note">The commands run on Linux, macOS and WSL, and expect the usual <em>combined</em> log format. The addresses and lines shown are made up.</p>
+
+<h2 id="see-who-made-the-most-requests">2. See who made the most requests</h2>
+<pre class="cmd" tabindex="0" aria-label="Command"><code>awk '{print $1}' access.log | sort | uniq -c | sort -rn | head -n 5</code></pre>
+<pre class="out" tabindex="0" aria-label="Example output"><code>    182 198.51.100.23
+     60 203.0.113.83
+     40 198.51.100.140
+     15 192.0.2.77
+     10 203.0.113.45</code></pre>
+<p>One address far above the rest is worth a look. It can also be a search engine, your own monitoring, or a proxy in front of your site, so look before you block. And a careful attacker needs few requests: the one who took the user table in this example, further down, made only ten and is not on this list.</p>
+
+<h2 id="find-who-was-looking-for-a-way-in">3. Find who was looking for a way in</h2>
+<p>Scanners ask for files that do not exist, so they collect <code>404</code> answers:</p>
+<pre class="cmd" tabindex="0" aria-label="Command"><code>awk '$9 == 404 {print $1}' access.log | sort | uniq -c | sort -rn | head -n 5</code></pre>
+<pre class="out" tabindex="0" aria-label="Example output"><code>     15 192.0.2.77
+      3 203.0.113.61</code></pre>
+<p>Every public site is scanned all the time, so this alone is not a break-in. What matters is whether one of those requests found something:</p>
+<pre class="cmd" tabindex="0" aria-label="Command"><code>grep -E "/\.env|/\.git|/\.aws|\.sql|\.bak|\.zip" access.log | awk '$9 == 200 {print $1, $7, $10}'</code></pre>
+<pre class="out" tabindex="0" aria-label="Example output"><code>203.0.113.61 /download?file=....//....//....//....//var/www/shop/.env 412</code></pre>
+<p>No output is good news. Here one line appears: somebody got hold of an <code>.env</code> file, which holds passwords. When this happens to you, open that address yourself: some sites answer <code>200</code> for every page. If the file is really there, everything inside it is public. Change every password and key in it.</p>
+
+<h2 id="look-for-the-most-common-attacks">4. Look for the most common attacks</h2>
+<p><strong>Attacks on the database.</strong> Search for the clear signs, then follow <a href="/guides/find-sql-injection-in-access-log">how to find SQL injection in an access log</a>:</p>
+<pre class="cmd" tabindex="0" aria-label="Command"><code>grep -iE "union.{1,20}select|information_schema|(sleep|benchmark)(\(|%28)|waitfor" access.log | awk '{print $1}' | sort | uniq -c</code></pre>
+<pre class="out" tabindex="0" aria-label="Example output"><code>      4 203.0.113.45</code></pre>
+<p><strong>Password guessing.</strong> Count refused logins per address, then follow <a href="/guides/find-brute-force-in-nginx-apache-logs">how to spot a brute-force attack</a>:</p>
+<pre class="cmd" tabindex="0" aria-label="Command"><code>awk '$6 == "\"POST" &amp;&amp; $7 ~ /login/ &amp;&amp; $9 == 401 {print $1}' access.log | sort | uniq -c | sort -rn | head -n 3</code></pre>
+<pre class="out" tabindex="0" aria-label="Example output"><code>    180 198.51.100.23
+      1 203.0.113.154
+      1 203.0.113.148</code></pre>
+
+<h2 id="check-what-left-and-what-was-put-in">5. Check what left, and what was put in</h2>
+<p>Unusually large answers can be data going out. Change 15000 to something well above your normal page size:</p>
+<pre class="cmd" tabindex="0" aria-label="Command"><code>awk '$10 &gt; 15000 {print $10, $1, $7}' access.log | sort -rn</code></pre>
+<pre class="out" tabindex="0" aria-label="Example output"><code>48210 203.0.113.45 /products?id=-1/**/UnIoN/**/SeLeCt/**/1,email,password,4,5/**/FROM/**/users--
+21877 203.0.113.131 /export/orders.csv
+18422 203.0.113.45 /products?id=-1%20UNION%20SELECT%201,table_name,3,4,5%20FROM%20information_schema.tables--</code></pre>
+<p>The largest is the user table leaving through a product page. The <code>orders.csv</code> line is an ordinary export.</p>
+<p>Then list the pages that receive data. A file you do not recognise, above all a <code>.php</code> file in an uploads folder, can be a <a href="/guides/find-web-shell-in-access-log">web shell</a>, a back door the attacker left:</p>
+<pre class="cmd" tabindex="0" aria-label="Command"><code>awk '$6 == "\"POST" {print $7, $9}' access.log | sort | uniq -c | sort -rn</code></pre>
+<pre class="out" tabindex="0" aria-label="Example output"><code>    190 /login 401
+     11 /login 302
+      2 /uploads/img_0142.php 200
+      2 /upload 200
+      1 /upload 403</code></pre>
+
+<h2 id="write-the-story-of-each-attacker">6. Write the story of each attacker</h2>
+<p>For each address that looks bad, read all its requests in order:</p>
+<pre class="cmd" tabindex="0" aria-label="Command"><code>grep -F '203.0.113.45 ' access.log | awk '{print $4, $7, $9, $10}' | head -n 4</code></pre>
+<pre class="out" tabindex="0" aria-label="Example output"><code>[14/Dec/2026:09:32:10 /products?id=12 200 5120
+[14/Dec/2026:09:32:31 /products?id=12%27 500 612
+[14/Dec/2026:09:32:52 /products?id=12+AND+1=1 200 5120
+[14/Dec/2026:09:33:13 /products?id=12+AND+1=2 200 1893</code></pre>
+<p>Write down four things: when it started, what it tried, what it reached, and when it ended. This tells you what to fix, and it is what your host, your team or the police will ask for.</p>
+<p>Did they get in another way? See <a href="/guides/find-path-traversal-in-access-log">path traversal</a>, <a href="/guides/find-id-enumeration-in-access-log">ID enumeration</a> and <a href="/guides/find-xss-in-access-log">XSS</a>, or start from the <a href="/guides/attack-signs-cheat-sheet">list of attack signs</a>.</p>
+
+<h2 id="act-in-this-order">7. Act, in this order</h2>
+<ol>
+  <li><strong>Close the hole.</strong> Fix the page or update the plugin they used. If you cannot do it quickly, take that page offline.</li>
+  <li><strong>Change the secrets.</strong> Passwords, API keys and database logins that they could have seen. End all open sessions.</li>
+  <li><strong><a href="/guides/block-ip-address-nginx-apache">Block the addresses</a></strong> as a short-term help. Attackers change addresses easily, so never stop here.</li>
+  <li><strong>Restore a clean copy</strong> if files were changed, from before the first bad request.</li>
+  <li><strong>Tell the people affected</strong> if personal data was taken. Many countries set a deadline for this. Under the GDPR, the authority must normally be told within 72 hours.</li>
+</ol>
+
+<h2 id="what-the-log-cannot-tell-you">What the log cannot tell you</h2>
+<p>An access log does not hold what was typed in forms, and it does not show attacks that came another way, such as SSH or a stolen hosting password. If the site changed and the log looks clean, check those next. If payment or health data is involved, get a professional.</p>
+
+<aside class="guide-try" aria-labelledby="try">
+<h2 id="try">Let TALON INVESTIGATOR read it for you</h2>
+<p>Upload the log, and see who attacked, what they tried and which requests prove it. The free plan takes logs up to 10 MB.</p>
+<a class="btn btn-primary" href="/signup">Try it free</a>
+</aside>
+
+<nav class="pager" aria-label="Previous and next guide">
+<a class="prev" href="/guides"><small>Previous</small>All guides</a>
+<a class="next" href="/guides/where-to-find-access-logs"><small>Next</small>Where to find your logs</a>
+</nav>
+
+<footer class="guide-foot"><a href="/">Home</a><a href="/privacy">Privacy Policy</a><a href="/terms">Terms of Use</a><span>© 2026 TALON INVESTIGATOR</span></footer>
+  </main>
+
+  <aside class="toc">
+    <nav aria-label="On this page">
+    <p class="side-head">On this page</p>
+    <ul>
+      <li><a href="#save-the-logs-before-anything-else">1. Save the logs before anything else</a></li>
+      <li><a href="#see-who-made-the-most-requests">2. See who made the most requests</a></li>
+      <li><a href="#find-who-was-looking-for-a-way-in">3. Find who was looking for a way in</a></li>
+      <li><a href="#look-for-the-most-common-attacks">4. Look for the most common attacks</a></li>
+      <li><a href="#check-what-left-and-what-was-put-in">5. Check what left, and what was put in</a></li>
+      <li><a href="#write-the-story-of-each-attacker">6. Write the story of each attacker</a></li>
+      <li><a href="#act-in-this-order">7. Act, in this order</a></li>
+      <li><a href="#what-the-log-cannot-tell-you">What the log cannot tell you</a></li>
+    </ul>
+    </nav>
+  </aside>
+</div>
+</body>
+</html>

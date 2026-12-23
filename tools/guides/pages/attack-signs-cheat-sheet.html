@@ -1,0 +1,73 @@
+title: Attack signs in access logs: a cheat sheet
+short: Attack signs cheat sheet
+group: Reference
+card: Every sign and its search on one page.
+description: A one-page list of what common web attacks look like in an access log, with a search for each: SQL injection, XSS, path traversal, web shells and more.
+---
+<p>Keep this page open while you read a log. Each search prints the lines that match. A match is a reason to look, not proof.</p>
+
+<h2>What was sent</h2>
+{{note}}
+<h3><a href="/guides/find-sql-injection-in-access-log">SQL injection</a></h3>
+<p>Signs: <code>%27</code>, <code>UNION SELECT</code>, <code>information_schema</code>, <code>SLEEP(5)</code>, <code>+OR+1=1</code></p>
+```run
+grep -iE "union.{1,20}select|information_schema|(sleep|benchmark)(\(|%28)|waitfor" access.log
+```
+<h3><a href="/guides/find-xss-in-access-log">Cross-site scripting (XSS)</a></h3>
+<p>Signs: <code>%3Cscript%3E</code>, <code>onerror=</code>, <code>javascript:</code>, <code>document.cookie</code></p>
+```run
+grep -iE "(<|%3c)(script|img|svg|iframe)|on(error|load)(=|%3d)|javascript:" access.log
+```
+<h3><a href="/guides/find-path-traversal-in-access-log">Path traversal</a></h3>
+<p>Signs: <code>../</code>, <code>..%2f</code>, <code>....//</code>, <code>/etc/passwd</code>, <code>php://</code></p>
+```run
+grep -iE "\.\.+(/|%2f|%5c)|%2e%2e|etc/passwd|php://" access.log
+```
+<h3>Command injection</h3>
+<p>Signs: <code>;id</code>, <code>|whoami</code>, <code>$(curl …)</code> and <code>`…`</code> inside a parameter</p>
+```run
+grep -iE "(;|%3b|\||%7c|%60|\\$\(|%24%28)(\+|%20)*(id|whoami|cat|ls|wget|curl|nc|bash|sh|ping)([^a-z]|$)" access.log
+```
+<h3>Log4Shell</h3>
+<p>Sign: <code>${jndi:</code>, often in the user agent</p>
+```run
+grep -iE "(\\$|%24)(\{|%7b)(jndi|.{0,40}(lower|upper):)" access.log
+```
+<h3>Server-side request forgery (SSRF)</h3>
+<p>Signs: an inside address in a parameter, such as <code>169.254.169.254</code>, where cloud servers keep their keys</p>
+```run
+grep -iE "[?&][^ ]*(169\.254\.169\.254|localhost|127\.0\.0\.1|metadata\.google)" access.log
+```
+
+<h2>What was done</h2>
+<h3><a href="/guides/find-brute-force-in-nginx-apache-logs">Password guessing</a></h3>
+```run
+awk '$6 == "\"POST" && $7 ~ /login/ {print $1, $9}' access.log | sort | uniq -c | sort -rn | head
+```
+<h3><a href="/guides/find-scanners-and-fake-bots">Scanning</a></h3>
+```run
+awk '$9 == 404 {print $1}' access.log | sort | uniq -c | sort -rn | head
+```
+<h3><a href="/guides/find-id-enumeration-in-access-log">ID enumeration</a></h3>
+```run
+awk '$7 ~ "^/api/orders/[0-9]+" && !seen[$1, $7]++ {n[$1]++} END {for (ip in n) print n[ip], ip}' access.log | sort -rn | head
+```
+<h3><a href="/guides/find-web-shell-in-access-log">Web shell</a></h3>
+```run
+grep -iE "/(uploads?|files|images|media|tmp|cache)/[^ ?]*\.(php|phtml|phar|jsp|aspx?)" access.log
+```
+
+<h2>Files scanners ask for</h2>
+<p>Requests for these are normal noise when the answer is <code>404</code>. If one says <code>200</code>, act at once.</p>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Files scanners ask for"><table>
+<thead><tr><th scope="col">File</th><th scope="col">Why they want it</th></tr></thead>
+<tbody>
+<tr><td><code>/.env</code></td><td>Passwords and API keys</td></tr>
+<tr><td><code>/.git/config</code></td><td>Your whole source code can be rebuilt from this folder</td></tr>
+<tr><td><code>/backup.zip</code>, <code>/db.sql</code></td><td>A copy of the site or the database</td></tr>
+<tr><td><code>/config.php.bak</code></td><td>Sent as plain text, with the database password</td></tr>
+<tr><td><code>/phpmyadmin/</code></td><td>A login page for the database</td></tr>
+<tr><td><code>/xmlrpc.php</code></td><td>Password guessing on WordPress</td></tr>
+<tr><td><code>/actuator/env</code></td><td>Settings of a Java Spring application</td></tr>
+<tr><td><code>/.aws/credentials</code></td><td>Keys to an Amazon account</td></tr>
+</tbody></table></div>

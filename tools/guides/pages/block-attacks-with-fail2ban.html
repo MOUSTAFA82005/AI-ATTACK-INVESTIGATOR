@@ -1,0 +1,60 @@
+title: Block repeated attacks automatically with fail2ban
+short: Block with fail2ban
+group: Protect your site
+card: Let the server block repeat offenders itself.
+description: Set up fail2ban to read your Nginx or Apache access log and block an address by itself after too many failed logins, with a filter tested on a real log line.
+---
+<p>fail2ban reads your log all the time. When one address does the same bad thing too often, it blocks it for a while and then lets it go. It is free, and it works well against password guessing.</p>
+
+<h2>1. Install it</h2>
+```code
+sudo apt install fail2ban
+```
+
+<h2>2. Say what a failed login looks like</h2>
+<p>Create <code>/etc/fail2ban/filter.d/site-login.conf</code>. This one looks for a refused <code>POST</code> to <code>/login</code>. Change the address and the code to match your site:</p>
+```code
+[Definition]
+failregex = ^<HOST> \S+ \S+ \[[^\]]*\] "POST /login[^"]*" 401
+```
+<p>Not every site answers <code>401</code>. WordPress answers <code>200</code> to a wrong password, so there you use <code>"POST /wp-login\.php[^"]*" 200</code>.</p>
+
+<h2>3. Test the filter</h2>
+<p>Do not skip this. It runs the filter on your log without blocking anybody:</p>
+```code
+sudo fail2ban-regex /var/log/nginx/access.log /etc/fail2ban/filter.d/site-login.conf
+```
+<p>On the example log of these guides it reports 190 matches: 180 from the attacker and 10 from people who mistyped once. If it says 0 on yours, compare the filter with a real line from the log.</p>
+
+<h2>4. Turn it on</h2>
+<p>Create <code>/etc/fail2ban/jail.d/site-login.local</code>:</p>
+```code
+[site-login]
+enabled  = true
+backend  = auto
+filter   = site-login
+logpath  = /var/log/nginx/access.log
+port     = http,https
+maxretry = 10
+findtime = 10m
+bantime  = 1h
+ignoreip = 127.0.0.1/8 ::1 192.0.2.10
+```
+<p>In words: ten refused logins within ten minutes means one hour outside. Put your own office address in <code>ignoreip</code> in place of <code>192.0.2.10</code>.</p>
+```code
+sudo systemctl restart fail2ban
+sudo fail2ban-client status site-login
+```
+
+<h2>5. Let somebody back in</h2>
+```code
+sudo fail2ban-client set site-login unbanip 203.0.113.120
+```
+
+<h2>Where it does not help</h2>
+<ul>
+<li><strong>Behind a proxy or Cloudflare.</strong> The block is set in the firewall, where only the proxy's address arrives. Get the <a href="/guides/real-visitor-address-behind-proxy">real address</a> into the log, and block at the proxy.</li>
+<li><strong>In Docker.</strong> The usual rule does not reach published ports. Set <code>chain = DOCKER-USER</code> in the jail.</li>
+<li><strong>Attacks from many addresses.</strong> When each one tries only twice, no single one reaches the limit. Two-step sign-in is the better defence.</li>
+<li><strong>A single request that works.</strong> fail2ban counts. An SQL injection that succeeds the first time is over before it reacts.</li>
+</ul>

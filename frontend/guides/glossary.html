@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0e0f12">
+<title>Web attack glossary in plain words · TALON INVESTIGATOR</title>
+<meta name="description" content="Short, plain explanations of the words used in web security and log analysis, from access log and brute force to WAF, web shell and zero-day.">
+<link rel="canonical" href="https://talon-investigator.me/guides/glossary">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="TALON INVESTIGATOR">
+<meta property="og:title" content="Web attack glossary in plain words">
+<meta property="og:description" content="Short, plain explanations of the words used in web security and log analysis, from access log and brute force to WAF, web shell and zero-day.">
+<meta property="og:url" content="https://talon-investigator.me/guides/glossary">
+<meta property="og:image" content="https://talon-investigator.me/static/img/share.png?v=2">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">[{"@context":"https://schema.org","@type":"TechArticle","headline":"Web attack glossary in plain words","description":"Short, plain explanations of the words used in web security and log analysis, from access log and brute force to WAF, web shell and zero-day.","url":"https://talon-investigator.me/guides/glossary","datePublished":"2026-12-24","dateModified":"2026-12-24","inLanguage":"en","image":"https://talon-investigator.me/static/img/share.png?v=2","author":{"@type":"Organization","name":"TALON INVESTIGATOR","url":"https://talon-investigator.me/"},"publisher":{"@type":"Organization","name":"TALON INVESTIGATOR","url":"https://talon-investigator.me/"}},{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Guides","item":"https://talon-investigator.me/guides"},{"@type":"ListItem","position":2,"name":"Web attack glossary in plain words","item":"https://talon-investigator.me/guides/glossary"}]}]</script>
+<link rel="icon" href="/static/img/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/static/css/base.css?v=ink79">
+<link rel="stylesheet" href="/static/css/guide.css?v=ink79">
+<script src="/static/js/guide.js?v=ink79" defer></script>
+</head>
+<body class="guide">
+<a class="skip" href="#content">Skip to the guide</a>
+<header class="top">
+  <div class="top-in">
+    <a class="brand" href="/">
+      <img class="mark" src="/static/img/mark.svg" width="34" height="34" alt="">
+      <span>TALON INVESTIGATOR</span>
+    </a>
+    <a class="top-link" href="/guides">Guides</a>
+    <span class="top-actions">
+      <a class="btn btn-small btn-ghost" href="/login">Log in</a>
+      <a class="btn btn-small btn-primary" href="/signup">Create account</a>
+    </span>
+  </div>
+</header>
+
+<details class="menu" id="menu">
+  <summary>Guides menu</summary>
+  <nav aria-label="Guides menu">
+    <ul>
+      <li><a href="/guides">All guides</a></li>
+    </ul>
+    <div class="side-group">
+    <p class="side-head">Start here</p>
+    <ul>
+      <li><a href="/guides/website-attacked-check-logs">My website was attacked</a></li>
+      <li><a href="/guides/where-to-find-access-logs">Where to find your logs</a></li>
+      <li><a href="/guides/how-to-read-an-access-log">How to read an access log</a></li>
+    </ul>
+    </div>
+    <div class="side-group">
+    <p class="side-head">Find an attack</p>
+    <ul>
+      <li><a href="/guides/find-sql-injection-in-access-log">Find SQL injection</a></li>
+      <li><a href="/guides/find-brute-force-in-nginx-apache-logs">Spot a brute-force attack</a></li>
+      <li><a href="/guides/find-xss-in-access-log">Find XSS attempts</a></li>
+      <li><a href="/guides/find-path-traversal-in-access-log">Find path traversal</a></li>
+      <li><a href="/guides/find-web-shell-in-access-log">Find a web shell</a></li>
+      <li><a href="/guides/find-id-enumeration-in-access-log">Find ID enumeration</a></li>
+      <li><a href="/guides/find-scanners-and-fake-bots">Find scanners and fake bots</a></li>
+    </ul>
+    </div>
+    <div class="side-group">
+    <p class="side-head">Protect your site</p>
+    <ul>
+      <li><a href="/guides/block-ip-address-nginx-apache">Block an address</a></li>
+      <li><a href="/guides/block-attacks-with-fail2ban">Block with fail2ban</a></li>
+      <li><a href="/guides/real-visitor-address-behind-proxy">Real address behind a proxy</a></li>
+      <li><a href="/guides/make-access-log-more-useful">Make your log more useful</a></li>
+    </ul>
+    </div>
+    <div class="side-group">
+    <p class="side-head">Use TALON INVESTIGATOR</p>
+    <ul>
+      <li><a href="/guides/your-first-investigation">Your first investigation</a></li>
+      <li><a href="/guides/read-the-report">Read the report</a></li>
+      <li><a href="/guides/supported-log-formats">Supported log formats</a></li>
+      <li><a href="/guides/what-talon-can-miss">What it can miss</a></li>
+    </ul>
+    </div>
+    <div class="side-group">
+    <p class="side-head">Reference</p>
+    <ul>
+      <li><a href="/guides/attack-signs-cheat-sheet">Attack signs cheat sheet</a></li>
+      <li><a href="/guides/glossary" aria-current="page">Glossary</a></li>
+    </ul>
+    </div>
+  </nav>
+</details>
+
+<div class="shell no-toc">
+  <aside class="side">
+    <nav aria-label="Guides">
+    <ul>
+      <li><a href="/guides">All guides</a></li>
+    </ul>
+    <div class="side-group">
+    <p class="side-head">Start here</p>
+    <ul>
+      <li><a href="/guides/website-attacked-check-logs">My website was attacked</a></li>
+      <li><a href="/guides/where-to-find-access-logs">Where to find your logs</a></li>
+      <li><a href="/guides/how-to-read-an-access-log">How to read an access log</a></li>
+    </ul>
+    </div>
+    <div class="side-group">
+    <p class="side-head">Find an attack</p>
+    <ul>
+      <li><a href="/guides/find-sql-injection-in-access-log">Find SQL injection</a></li>
+      <li><a href="/guides/find-brute-force-in-nginx-apache-logs">Spot a brute-force attack</a></li>
+      <li><a href="/guides/find-xss-in-access-log">Find XSS attempts</a></li>
+      <li><a href="/guides/find-path-traversal-in-access-log">Find path traversal</a></li>
+      <li><a href="/guides/find-web-shell-in-access-log">Find a web shell</a></li>
+      <li><a href="/guides/find-id-enumeration-in-access-log">Find ID enumeration</a></li>
+      <li><a href="/guides/find-scanners-and-fake-bots">Find scanners and fake bots</a></li>
+    </ul>
+    </div>
+    <div class="side-group">
+    <p class="side-head">Protect your site</p>
+    <ul>
+      <li><a href="/guides/block-ip-address-nginx-apache">Block an address</a></li>
+      <li><a href="/guides/block-attacks-with-fail2ban">Block with fail2ban</a></li>
+      <li><a href="/guides/real-visitor-address-behind-proxy">Real address behind a proxy</a></li>
+      <li><a href="/guides/make-access-log-more-useful">Make your log more useful</a></li>
+    </ul>
+    </div>
+    <div class="side-group">
+    <p class="side-head">Use TALON INVESTIGATOR</p>
+    <ul>
+      <li><a href="/guides/your-first-investigation">Your first investigation</a></li>
+      <li><a href="/guides/read-the-report">Read the report</a></li>
+      <li><a href="/guides/supported-log-formats">Supported log formats</a></li>
+      <li><a href="/guides/what-talon-can-miss">What it can miss</a></li>
+    </ul>
+    </div>
+    <div class="side-group">
+    <p class="side-head">Reference</p>
+    <ul>
+      <li><a href="/guides/attack-signs-cheat-sheet">Attack signs cheat sheet</a></li>
+      <li><a href="/guides/glossary" aria-current="page">Glossary</a></li>
+    </ul>
+    </div>
+    </nav>
+  </aside>
+
+  <main id="content" tabindex="-1">
+<p class="crumb"><a href="/guides">Guides</a><span aria-hidden="true">/</span>Reference</p>
+<h1>Web attack glossary in plain words</h1>
+<p class="updated">Last updated 24 December 2026</p>
+<p>The words you meet when you read about web attacks, each in a sentence or two.</p>
+<dl>
+<dt>Access log</dt><dd>The file where a web server writes one line for every request. See <a href="/guides/how-to-read-an-access-log">how to read it</a>.</dd>
+<dt>Botnet</dt><dd>Many infected computers controlled by one person, used to attack from many addresses at once.</dd>
+<dt>Brute force</dt><dd>Trying passwords one after another until one works. See <a href="/guides/find-brute-force-in-nginx-apache-logs">how to spot it</a>.</dd>
+<dt>Command injection</dt><dd>Making a website run a command on its server by hiding it inside ordinary input.</dd>
+<dt>Credential stuffing</dt><dd>Trying user names and passwords that leaked from another site, because people use the same one twice.</dd>
+<dt>CVE</dt><dd>A public number for one known security hole, such as CVE-2021-44228 for Log4Shell.</dd>
+<dt>CWE</dt><dd>A public number for a <em>kind</em> of mistake. CWE-89 is SQL injection.</dd>
+<dt>DDoS</dt><dd>Flooding a site with traffic from many places until it stops answering.</dd>
+<dt>Exploit</dt><dd>The exact steps or code that make use of a security hole.</dd>
+<dt>False positive</dt><dd>A false alarm: something harmless marked as an attack.</dd>
+<dt>IDOR</dt><dd>Reading other people's records by changing a number in the address. See <a href="/guides/find-id-enumeration-in-access-log">ID enumeration</a>.</dd>
+<dt>Indicator of compromise</dt><dd>A trace that shows a system was broken into, such as an unknown file or address.</dd>
+<dt>Log rotation</dt><dd>Closing the log every day or week and starting a new one, while the oldest are deleted.</dd>
+<dt>OWASP</dt><dd>A non-profit that publishes free guides on web security, among them the Top 10 list of risks.</dd>
+<dt>Path traversal</dt><dd>Using <code>../</code> to reach files outside the website's folder. See <a href="/guides/find-path-traversal-in-access-log">how to find it</a>.</dd>
+<dt>Payload</dt><dd>The part of a request that carries the attack.</dd>
+<dt>Prepared statement</dt><dd>A database query where input is kept apart from the command. It is the real cure for SQL injection.</dd>
+<dt>Rate limit</dt><dd>A cap on how many requests one address may send in a given time.</dd>
+<dt>Recon</dt><dd>Reconnaissance: looking around for a way in before the attack itself.</dd>
+<dt>Reverse proxy</dt><dd>A server that stands in front of yours and passes requests on. See <a href="/guides/real-visitor-address-behind-proxy">what it does to your log</a>.</dd>
+<dt>SQL injection</dt><dd>Slipping pieces of a database query into input. See <a href="/guides/find-sql-injection-in-access-log">how to find it</a>.</dd>
+<dt>SSRF</dt><dd>Making your server fetch an address the attacker cannot reach, often inside your own network.</dd>
+<dt>Status code</dt><dd>The three-digit answer of the server, such as <code>200</code>, <code>404</code> or <code>500</code>.</dd>
+<dt>User agent</dt><dd>The name a browser or program gives itself. It can be anything.</dd>
+<dt>WAF</dt><dd>Web application firewall: a filter in front of a site that refuses requests that look like attacks.</dd>
+<dt>Web shell</dt><dd>A file left on a server that runs the attacker's commands. See <a href="/guides/find-web-shell-in-access-log">how to find one</a>.</dd>
+<dt>XSS</dt><dd>Cross-site scripting: getting code to run in another visitor's browser. See <a href="/guides/find-xss-in-access-log">how to find attempts</a>.</dd>
+<dt>Zero-day</dt><dd>A hole that attackers use before a fix exists.</dd>
+</dl>
+
+<aside class="guide-try" aria-labelledby="try">
+<h2 id="try">Let TALON INVESTIGATOR read it for you</h2>
+<p>Upload the log, and see who attacked, what they tried and which requests prove it. The free plan takes logs up to 10 MB.</p>
+<a class="btn btn-primary" href="/signup">Try it free</a>
+</aside>
+
+<nav class="pager" aria-label="Previous and next guide">
+<a class="prev" href="/guides/attack-signs-cheat-sheet"><small>Previous</small>Attack signs cheat sheet</a>
+</nav>
+
+<footer class="guide-foot"><a href="/">Home</a><a href="/privacy">Privacy Policy</a><a href="/terms">Terms of Use</a><span>© 2026 TALON INVESTIGATOR</span></footer>
+  </main>
+</div>
+</body>
+</html>

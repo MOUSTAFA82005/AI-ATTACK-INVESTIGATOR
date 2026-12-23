@@ -1,0 +1,53 @@
+title: How to find path traversal in an access log
+short: Find path traversal
+group: Find an attack
+card: Requests for files outside your site.
+description: Spot ../ and other path traversal attempts in an access log, see whether a file such as /etc/passwd was really sent, and close the hole.
+---
+<p>Path traversal means asking a page that opens files for a file it was never meant to open. The attacker writes <code>../</code>, "one folder up", until they reach the system folders.</p>
+
+<h2>What it looks like</h2>
+<ul>
+<li><code>../../../etc/passwd</code> in a parameter such as <code>file</code>, <code>page</code>, <code>path</code> or <code>template</code></li>
+<li>The same, encoded: <code>..%2f</code>, <code>%2e%2e/</code>, or twice encoded: <code>%252e%252e%252f</code></li>
+<li><code>....//</code>, which becomes <code>../</code> when a weak filter removes <code>../</code> once</li>
+<li>Names of files worth stealing: <code>/etc/passwd</code>, <code>.env</code>, <code>wp-config.php</code>, <code>win.ini</code></li>
+<li><code>php://filter</code> and <code>file://</code>, which ask PHP to read a file for them</li>
+</ul>
+
+<h2>1. Search for it</h2>
+{{note}}
+```show
+grep -iE "\.\.+(/|\\\\|%2f|%5c)|%2e%2e|%252e|etc/passwd|win\.ini|php://|file://" access.log | awk '{print $1, $7, $9, $10}'
+```
+<p>The first five lines are one visitor trying different spellings. Three failed with <code>404</code>. Two got <code>200</code>. The last line is another visitor, who reads the same file through a <a href="/guides/find-web-shell-in-access-log">web shell</a>.</p>
+
+<h2>2. Was a file really sent?</h2>
+<p>Look at the size. An answer for <code>/etc/passwd</code> is usually one to three thousand bytes. Compare it with the size of the page when the file does not exist. In the example, a miss is 153 bytes and the two that worked are 1843 and 412 bytes, so real files went out.</p>
+<p>The surest check is to repeat the request yourself, on your own site:</p>
+```code
+curl -s --path-as-is "https://your-site.example/download?file=....//....//....//....//etc/passwd" | head
+```
+<p>If you see lines like <code>root:x:0:0:</code>, the hole is open.</p>
+
+<h2>3. What to do if it worked</h2>
+<ul>
+<li><strong>List every file they asked for</strong> and got. Each one is now public.</li>
+<li><strong>Change what was inside.</strong> <code>/etc/passwd</code> holds user names but no passwords. An <code>.env</code> file is far worse: change every password and key in it now.</li>
+<li><strong>Look for what came next.</strong> With a database password in hand, the next step may not go through the website at all.</li>
+</ul>
+
+<h2>4. Fix it</h2>
+<p>Do not try to remove <code>../</code> from the text: the <code>....//</code> trick exists because of that. Work out the full path first, then check that it is still inside the folder you meant:</p>
+```code
+from pathlib import Path
+
+FILES = Path("/var/www/shop/manuals").resolve()
+
+def manual(name):
+    path = (FILES / name).resolve()
+    if not path.is_relative_to(FILES) or not path.is_file():
+        raise FileNotFoundError(name)
+    return path
+```
+<p>Better still, do not take file names from the visitor. Give each file a number, and look the name up on your side. OWASP has more about <a href="https://owasp.org/www-community/attacks/Path_Traversal" rel="noopener noreferrer">path traversal</a>.</p>

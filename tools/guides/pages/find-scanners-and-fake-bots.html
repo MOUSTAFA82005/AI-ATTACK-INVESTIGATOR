@@ -1,0 +1,48 @@
+title: How to tell scanners and fake bots from real visitors
+short: Find scanners and fake bots
+group: Find an attack
+card: Who is Google, and who only says so.
+description: Tell vulnerability scanners and fake Googlebots from real visitors in your access log, check a bot by its address, and decide which ones to block.
+---
+<p>A large part of the traffic on any site is not human. Most of it is harmless. This page shows how to sort it: search engines you want, scanners you can ignore, and visitors who hide behind a false name.</p>
+
+<h2>1. See who they say they are</h2>
+{{note}}
+```show
+awk -F'"' '{print $6}' access.log | sort | uniq -c | sort -rn
+```
+<p>The user agent is only a claim. Names like <code>python-requests</code>, <code>curl</code>, <code>zgrab</code>, <code>sqlmap</code> or <code>Nikto</code> are programs that did not bother to hide. A browser name proves nothing.</p>
+
+<h2>2. Find the scanners</h2>
+<p>A scanner asks for files most sites do not have, and collects <code>404</code> answers:</p>
+```show
+awk '$9 == 404 {print $1}' access.log | sort | uniq -c | sort -rn | head -n 5
+```
+```show
+grep -F '192.0.2.77 ' access.log | awk '{print $7, $9}' | head -n 6
+```
+<p>Fifteen files in fifteen seconds, and every answer is <code>404</code>. This happens to every public site, every day. It matters only if one of them was found. Check with step 3 of <a href="/guides/website-attacked-check-logs">what to check first</a>.</p>
+
+<h2>3. Check a "Googlebot"</h2>
+<p>Attackers and copiers borrow Google's name, because many sites let it through. List every address that uses it:</p>
+```show
+grep -i "googlebot" access.log | awk '{print $1}' | sort | uniq -c
+```
+<p>Then ask who owns the address. A real one has a name that ends in <code>googlebot.com</code>, <code>google.com</code> or <code>googleusercontent.com</code>, <em>and</em> that name leads back to the same address:</p>
+```code
+host 66.249.66.1
+host crawl-66-249-66-1.googlebot.com
+```
+<p>Do both steps. Anybody can give their own address a name that says "googlebot", but they cannot make Google's name point back to them. Google explains it in <a href="https://developers.google.com/search/docs/crawling-indexing/verifying-googlebot" rel="noopener noreferrer">verifying Googlebot</a>. For Bing, the name ends in <code>search.msn.com</code>.</p>
+
+<h2>4. Decide</h2>
+<div class="table-wrap" tabindex="0" role="region" aria-label="What to do with each kind"><table>
+<thead><tr><th scope="col">Who</th><th scope="col">What to do</th></tr></thead>
+<tbody>
+<tr><td>Real search engines</td><td>Let them in. Blocking them removes you from search.</td></tr>
+<tr><td>Scanners with only 404 answers</td><td>Ignore, or let <a href="/guides/block-attacks-with-fail2ban">fail2ban</a> handle them</td></tr>
+<tr><td>Fake search engines</td><td>Block</td></tr>
+<tr><td>Copiers that read every page</td><td>Slow down with a rate limit</td></tr>
+<tr><td>A scanner that found something</td><td>Treat it as an attack and follow it</td></tr>
+</tbody></table></div>
+<p>Do not block by user agent alone. It takes one second to change, and you may lock out honest visitors.</p>

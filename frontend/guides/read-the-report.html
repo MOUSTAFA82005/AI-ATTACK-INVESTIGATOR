@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0e0f12">
+<title>How to read a TALON INVESTIGATOR report · TALON INVESTIGATOR</title>
+<meta name="description" content="What risk, score, stage and action mean in a TALON INVESTIGATOR report, where to look first, and how to check a visitor before you block anybody.">
+<link rel="canonical" href="https://talon-investigator.me/guides/read-the-report">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="TALON INVESTIGATOR">
+<meta property="og:title" content="How to read a TALON INVESTIGATOR report">
+<meta property="og:description" content="What risk, score, stage and action mean in a TALON INVESTIGATOR report, where to look first, and how to check a visitor before you block anybody.">
+<meta property="og:url" content="https://talon-investigator.me/guides/read-the-report">
+<meta property="og:image" content="https://talon-investigator.me/static/img/share.png?v=2">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">[{"@context":"https://schema.org","@type":"TechArticle","headline":"How to read a TALON INVESTIGATOR report","description":"What risk, score, stage and action mean in a TALON INVESTIGATOR report, where to look first, and how to check a visitor before you block anybody.","url":"https://talon-investigator.me/guides/read-the-report","datePublished":"2026-12-24","dateModified":"2026-12-24","inLanguage":"en","image":"https://talon-investigator.me/static/img/share.png?v=2","author":{"@type":"Organization","name":"TALON INVESTIGATOR","url":"https://talon-investigator.me/"},"publisher":{"@type":"Organization","name":"TALON INVESTIGATOR","url":"https://talon-investigator.me/"}},{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Guides","item":"https://talon-investigator.me/guides"},{"@type":"ListItem","position":2,"name":"How to read a TALON INVESTIGATOR report","item":"https://talon-investigator.me/guides/read-the-report"}]}]</script>
+<link rel="icon" href="/static/img/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/static/css/base.css?v=ink79">
+<link rel="stylesheet" href="/static/css/guide.css?v=ink79">
+<script src="/static/js/guide.js?v=ink79" defer></script>
+</head>
+<body class="guide">
+<a class="skip" href="#content">Skip to the guide</a>
+<header class="top">
+  <div class="top-in">
+    <a class="brand" href="/">
+      <img class="mark" src="/static/img/mark.svg" width="34" height="34" alt="">
+      <span>TALON INVESTIGATOR</span>
+    </a>
+    <a class="top-link" href="/guides">Guides</a>
+    <span class="top-actions">
+      <a class="btn btn-small btn-ghost" href="/login">Log in</a>
+      <a class="btn btn-small btn-primary" href="/signup">Create account</a>
+    </span>
+  </div>
+</header>
+
+<details class="menu" id="menu">
+  <summary>Guides menu</summary>
+  <nav aria-label="Guides menu">
+    <div class="side-page">
+    <p class="side-head">On this page</p>
+    <ul>
+      <li><a href="#start-with-the-visitors">1. Start with the visitors</a></li>
+      <li><a href="#risk">2. Risk</a></li>
+      <li><a href="#what-happened">3. What happened</a></li>
+      <li><a href="#stage">4. Stage</a></li>
+      <li><a href="#action">5. Action</a></li>
+      <li><a href="#check-before-you-act">6. Check before you act</a></li>
+    </ul>
+    </div>
+    <ul>
+      <li><a href="/guides">All guides</a></li>
+    </ul>
+    <div class="side-group">
+    <p class="side-head">Start here</p>
+    <ul>
+      <li><a href="/guides/website-attacked-check-logs">My website was attacked</a></li>
+      <li><a href="/guides/where-to-find-access-logs">Where to find your logs</a></li>
+      <li><a href="/guides/how-to-read-an-access-log">How to read an access log</a></li>
+    </ul>
+    </div>
+    <div class="side-group">
+    <p class="side-head">Find an attack</p>
+    <ul>
+      <li><a href="/guides/find-sql-injection-in-access-log">Find SQL injection</a></li>
+      <li><a href="/guides/find-brute-force-in-nginx-apache-logs">Spot a brute-force attack</a></li>
+      <li><a href="/guides/find-xss-in-access-log">Find XSS attempts</a></li>
+      <li><a href="/guides/find-path-traversal-in-access-log">Find path traversal</a></li>
+      <li><a href="/guides/find-web-shell-in-access-log">Find a web shell</a></li>
+      <li><a href="/guides/find-id-enumeration-in-access-log">Find ID enumeration</a></li>
+      <li><a href="/guides/find-scanners-and-fake-bots">Find scanners and fake bots</a></li>
+    </ul>
+    </div>
+    <div class="side-group">
+    <p class="side-head">Protect your site</p>
+    <ul>
+      <li><a href="/guides/block-ip-address-nginx-apache">Block an address</a></li>
+      <li><a href="/guides/block-attacks-with-fail2ban">Block with fail2ban</a></li>
+      <li><a href="/guides/real-visitor-address-behind-proxy">Real address behind a proxy</a></li>
+      <li><a href="/guides/make-access-log-more-useful">Make your log more useful</a></li>
+    </ul>
+    </div>
+    <div class="side-group">
+    <p class="side-head">Use TALON INVESTIGATOR</p>
+    <ul>
+      <li><a href="/guides/your-first-investigation">Your first investigation</a></li>
+      <li><a href="/guides/read-the-report" aria-current="page">Read the report</a></li>
+      <li><a href="/guides/supported-log-formats">Supported log formats</a></li>
+      <li><a href="/guides/what-talon-can-miss">What it can miss</a></li>
+    </ul>
+    </div>
+    <div class="side-group">
+    <p class="side-head">Reference</p>
+    <ul>
+      <li><a href="/guides/attack-signs-cheat-sheet">Attack signs cheat sheet</a></li>
+      <li><a href="/guides/glossary">Glossary</a></li>
+    </ul>
+    </div>
+  </nav>
+</details>
+
+<div class="shell">
+  <aside class="side">
+    <nav aria-label="Guides">
+    <ul>
+      <li><a href="/guides">All guides</a></li>
+    </ul>
+    <div class="side-group">
+    <p class="side-head">Start here</p>
+    <ul>
+      <li><a href="/guides/website-attacked-check-logs">My website was attacked</a></li>
+      <li><a href="/guides/where-to-find-access-logs">Where to find your logs</a></li>
+      <li><a href="/guides/how-to-read-an-access-log">How to read an access log</a></li>
+    </ul>
+    </div>
+    <div class="side-group">
+    <p class="side-head">Find an attack</p>
+    <ul>
+      <li><a href="/guides/find-sql-injection-in-access-log">Find SQL injection</a></li>
+      <li><a href="/guides/find-brute-force-in-nginx-apache-logs">Spot a brute-force attack</a></li>
+      <li><a href="/guides/find-xss-in-access-log">Find XSS attempts</a></li>
+      <li><a href="/guides/find-path-traversal-in-access-log">Find path traversal</a></li>
+      <li><a href="/guides/find-web-shell-in-access-log">Find a web shell</a></li>
+      <li><a href="/guides/find-id-enumeration-in-access-log">Find ID enumeration</a></li>
+      <li><a href="/guides/find-scanners-and-fake-bots">Find scanners and fake bots</a></li>
+    </ul>
+    </div>
+    <div class="side-group">
+    <p class="side-head">Protect your site</p>
+    <ul>
+      <li><a href="/guides/block-ip-address-nginx-apache">Block an address</a></li>
+      <li><a href="/guides/block-attacks-with-fail2ban">Block with fail2ban</a></li>
+      <li><a href="/guides/real-visitor-address-behind-proxy">Real address behind a proxy</a></li>
+      <li><a href="/guides/make-access-log-more-useful">Make your log more useful</a></li>
+    </ul>
+    </div>
+    <div class="side-group">
+    <p class="side-head">Use TALON INVESTIGATOR</p>
+    <ul>
+      <li><a href="/guides/your-first-investigation">Your first investigation</a></li>
+      <li><a href="/guides/read-the-report" aria-current="page">Read the report</a></li>
+      <li><a href="/guides/supported-log-formats">Supported log formats</a></li>
+      <li><a href="/guides/what-talon-can-miss">What it can miss</a></li>
+    </ul>
+    </div>
+    <div class="side-group">
+    <p class="side-head">Reference</p>
+    <ul>
+      <li><a href="/guides/attack-signs-cheat-sheet">Attack signs cheat sheet</a></li>
+      <li><a href="/guides/glossary">Glossary</a></li>
+    </ul>
+    </div>
+    </nav>
+  </aside>
+
+  <main id="content" tabindex="-1">
+<p class="crumb"><a href="/guides">Guides</a><span aria-hidden="true">/</span>Use TALON INVESTIGATOR</p>
+<h1>How to read a TALON INVESTIGATOR report</h1>
+<p class="updated">Last updated 24 December 2026</p>
+<p>A report answers three questions: who attacked, what they tried, and what to do about them. Read it in that order.</p>
+
+<h2 id="start-with-the-visitors">1. Start with the visitors</h2>
+<p>Open the <strong>Visitors</strong> tab. The worst are at the top.</p>
+<img class="shot" src="/static/img/docs/report-visitors.webp?v=ink79" width="1520" height="1021" loading="lazy" alt="The Visitors tab, with eight flagged visitors, their risk, what happened and the suggested action">
+<p>A visitor is one address with one browser. After 30 minutes of silence, the same address counts as a new visit.</p>
+
+<h2 id="risk">2. Risk</h2>
+<p>The number goes from 0 to 100, and grows with what was seen: attack requests, refused logins, IDs counted through, hidden files asked for.</p>
+<ul>
+<li><strong>Critical:</strong> high risk, and the attack seems to have got through</li>
+<li><strong>High:</strong> 70 or more</li>
+<li><strong>Medium:</strong> 30 to 69</li>
+<li><strong>Low:</strong> under 30. Often harmless, but not always: open it and look.</li>
+</ul>
+
+<h2 id="what-happened">3. What happened</h2>
+<p>An attack is recognised in one of two ways:</p>
+<ul>
+<li><strong>By payload:</strong> the request itself carries the attack, such as SQL in a parameter. It gets a score between 0 and 1.</li>
+<li><strong>By behaviour:</strong> each request looks normal, but together they do not. A hundred logins, or sixty orders one after another.</li>
+</ul>
+<p>The <strong>Attack requests</strong> tab lists every one, with the reason next to it. <strong>Needs a look</strong> marks requests that came close to the limit. They are not counted as attacks.</p>
+
+<h2 id="stage">4. Stage</h2>
+<p>How far the attacker seems to have got: <em>recon</em> (looking around), <em>intrusion</em> (trying to get in), <em>exploitation</em> (it probably worked) or <em>data theft</em> (data probably left). It is worked out from the log alone, so treat it as a strong hint and check it on your site. The stage is part of the paid plans, which are coming soon.</p>
+
+<h2 id="action">5. Action</h2>
+<ul>
+<li><strong>Block:</strong> stop this address. See <a href="/guides/block-ip-address-nginx-apache">how to block it</a>.</li>
+<li><strong>Rate limit:</strong> slow it down. This is safer when real people may share the address.</li>
+<li><strong>Allow:</strong> nothing serious enough to act on.</li>
+</ul>
+<p>These are suggestions. TALON INVESTIGATOR never touches your server, so nothing is blocked until you do it.</p>
+
+<h2 id="check-before-you-act">6. Check before you act</h2>
+<ol>
+<li>Open the visitor and read a few of the requests. Do they look like an attack to you?</li>
+<li>Is it your office, your monitoring, or your own security test?</li>
+<li>Is it a proxy with many people behind it?</li>
+</ol>
+<p>When the report is wrong, tell us in <strong>Account</strong>, under <strong>Feedback</strong>. It helps us to improve.</p>
+<p>The results can be wrong in both directions. <a href="/guides/what-talon-can-miss">What it can miss</a> tells you where.</p>
+
+<aside class="guide-try" aria-labelledby="try">
+<h2 id="try">Let TALON INVESTIGATOR read it for you</h2>
+<p>Upload the log, and see who attacked, what they tried and which requests prove it. The free plan takes logs up to 10 MB.</p>
+<a class="btn btn-primary" href="/signup">Try it free</a>
+</aside>
+
+<nav class="pager" aria-label="Previous and next guide">
+<a class="prev" href="/guides/your-first-investigation"><small>Previous</small>Your first investigation</a>
+<a class="next" href="/guides/supported-log-formats"><small>Next</small>Supported log formats</a>
+</nav>
+
+<footer class="guide-foot"><a href="/">Home</a><a href="/privacy">Privacy Policy</a><a href="/terms">Terms of Use</a><span>© 2026 TALON INVESTIGATOR</span></footer>
+  </main>
+
+  <aside class="toc">
+    <nav aria-label="On this page">
+    <p class="side-head">On this page</p>
+    <ul>
+      <li><a href="#start-with-the-visitors">1. Start with the visitors</a></li>
+      <li><a href="#risk">2. Risk</a></li>
+      <li><a href="#what-happened">3. What happened</a></li>
+      <li><a href="#stage">4. Stage</a></li>
+      <li><a href="#action">5. Action</a></li>
+      <li><a href="#check-before-you-act">6. Check before you act</a></li>
+    </ul>
+    </nav>
+  </aside>
+</div>
+</body>
+</html>

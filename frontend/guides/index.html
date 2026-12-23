@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0e0f12">
+<title>Guides: find and stop attacks with your web server logs · TALON INVESTIGATOR</title>
+<meta name="description" content="Plain guides to Nginx and Apache access logs: find SQL injection, brute force, XSS and web shells, block attackers, and use TALON INVESTIGATOR.">
+<link rel="canonical" href="https://talon-investigator.me/guides">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="TALON INVESTIGATOR">
+<meta property="og:title" content="Guides: find and stop attacks with your web server logs">
+<meta property="og:description" content="Plain guides to Nginx and Apache access logs: find SQL injection, brute force, XSS and web shells, block attackers, and use TALON INVESTIGATOR.">
+<meta property="og:url" content="https://talon-investigator.me/guides">
+<meta property="og:image" content="https://talon-investigator.me/static/img/share.png?v=2">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"CollectionPage","name":"Guides: find and stop attacks with your web server logs","description":"Plain guides to Nginx and Apache access logs: find SQL injection, brute force, XSS and web shells, block attackers, and use TALON INVESTIGATOR.","url":"https://talon-investigator.me/guides","inLanguage":"en"}</script>
+<link rel="icon" href="/static/img/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/static/css/base.css?v=ink79">
+<link rel="stylesheet" href="/static/css/guide.css?v=ink79">
+<script src="/static/js/guide.js?v=ink79" defer></script>
+</head>
+<body class="guide">
+<a class="skip" href="#content">Skip to the guide</a>
+<header class="top">
+  <div class="top-in">
+    <a class="brand" href="/">
+      <img class="mark" src="/static/img/mark.svg" width="34" height="34" alt="">
+      <span>TALON INVESTIGATOR</span>
+    </a>
+    <a class="top-link" href="/guides">Guides</a>
+    <span class="top-actions">
+      <a class="btn btn-small btn-ghost" href="/login">Log in</a>
+      <a class="btn btn-small btn-primary" href="/signup">Create account</a>
+    </span>
+  </div>
+</header>
+
+<details class="menu" id="menu">
+  <summary>Guides menu</summary>
+  <nav aria-label="Guides menu">
+    <ul>
+      <li><a href="/guides" aria-current="page">All guides</a></li>
+    </ul>
+    <div class="side-group">
+    <p class="side-head">Start here</p>
+    <ul>
+      <li><a href="/guides/website-attacked-check-logs">My website was attacked</a></li>
+      <li><a href="/guides/where-to-find-access-logs">Where to find your logs</a></li>
+      <li><a href="/guides/how-to-read-an-access-log">How to read an access log</a></li>
+    </ul>
+    </div>
+    <div class="side-group">
+    <p class="side-head">Find an attack</p>
+    <ul>
+      <li><a href="/guides/find-sql-injection-in-access-log">Find SQL injection</a></li>
+      <li><a href="/guides/find-brute-force-in-nginx-apache-logs">Spot a brute-force attack</a></li>
+      <li><a href="/guides/find-xss-in-access-log">Find XSS attempts</a></li>
+      <li><a href="/guides/find-path-traversal-in-access-log">Find path traversal</a></li>
+      <li><a href="/guides/find-web-shell-in-access-log">Find a web shell</a></li>
+      <li><a href="/guides/find-id-enumeration-in-access-log">Find ID enumeration</a></li>
+      <li><a href="/guides/find-scanners-and-fake-bots">Find scanners and fake bots</a></li>
+    </ul>
+    </div>
+    <div class="side-group">
+    <p class="side-head">Protect your site</p>
+    <ul>
+      <li><a href="/guides/block-ip-address-nginx-apache">Block an address</a></li>
+      <li><a href="/guides/block-attacks-with-fail2ban">Block with fail2ban</a></li>
+      <li><a href="/guides/real-visitor-address-behind-proxy">Real address behind a proxy</a></li>
+      <li><a href="/guides/make-access-log-more-useful">Make your log more useful</a></li>
+    </ul>
+    </div>
+    <div class="side-group">
+    <p class="side-head">Use TALON INVESTIGATOR</p>
+    <ul>
+      <li><a href="/guides/your-first-investigation">Your first investigation</a></li>
+      <li><a href="/guides/read-the-report">Read the report</a></li>
+      <li><a href="/guides/supported-log-formats">Supported log formats</a></li>
+      <li><a href="/guides/what-talon-can-miss">What it can miss</a></li>
+    </ul>
+    </div>
+    <div class="side-group">
+    <p class="side-head">Reference</p>
+    <ul>
+      <li><a href="/guides/attack-signs-cheat-sheet">Attack signs cheat sheet</a></li>
+      <li><a href="/guides/glossary">Glossary</a></li>
+    </ul>
+    </div>
+  </nav>
+</details>
+
+<div class="shell no-toc">
+  <aside class="side">
+    <nav aria-label="Guides">
+    <ul>
+      <li><a href="/guides" aria-current="page">All guides</a></li>
+    </ul>
+    <div class="side-group">
+    <p class="side-head">Start here</p>
+    <ul>
+      <li><a href="/guides/website-attacked-check-logs">My website was attacked</a></li>
+      <li><a href="/guides/where-to-find-access-logs">Where to find your logs</a></li>
+      <li><a href="/guides/how-to-read-an-access-log">How to read an access log</a></li>
+    </ul>
+    </div>
+    <div class="side-group">
+    <p class="side-head">Find an attack</p>
+    <ul>
+      <li><a href="/guides/find-sql-injection-in-access-log">Find SQL injection</a></li>
+      <li><a href="/guides/find-brute-force-in-nginx-apache-logs">Spot a brute-force attack</a></li>
+      <li><a href="/guides/find-xss-in-access-log">Find XSS attempts</a></li>
+      <li><a href="/guides/find-path-traversal-in-access-log">Find path traversal</a></li>
+      <li><a href="/guides/find-web-shell-in-access-log">Find a web shell</a></li>
+      <li><a href="/guides/find-id-enumeration-in-access-log">Find ID enumeration</a></li>
+      <li><a href="/guides/find-scanners-and-fake-bots">Find scanners and fake bots</a></li>
+    </ul>
+    </div>
+    <div class="side-group">
+    <p class="side-head">Protect your site</p>
+    <ul>
+      <li><a href="/guides/block-ip-address-nginx-apache">Block an address</a></li>
+      <li><a href="/guides/block-attacks-with-fail2ban">Block with fail2ban</a></li>
+      <li><a href="/guides/real-visitor-address-behind-proxy">Real address behind a proxy</a></li>
+      <li><a href="/guides/make-access-log-more-useful">Make your log more useful</a></li>
+    </ul>
+    </div>
+    <div class="side-group">
+    <p class="side-head">Use TALON INVESTIGATOR</p>
+    <ul>
+      <li><a href="/guides/your-first-investigation">Your first investigation</a></li>
+      <li><a href="/guides/read-the-report">Read the report</a></li>
+      <li><a href="/guides/supported-log-formats">Supported log formats</a></li>
+      <li><a href="/guides/what-talon-can-miss">What it can miss</a></li>
+    </ul>
+    </div>
+    <div class="side-group">
+    <p class="side-head">Reference</p>
+    <ul>
+      <li><a href="/guides/attack-signs-cheat-sheet">Attack signs cheat sheet</a></li>
+      <li><a href="/guides/glossary">Glossary</a></li>
+    </ul>
+    </div>
+    </nav>
+  </aside>
+
+  <main id="content" tabindex="-1">
+<h1>Guides</h1>
+<p class="lead">Find out who attacked your site, using the log your server already keeps. Every command is ready to copy.</p>
+<a class="urgent" href="/guides/website-attacked-check-logs"><strong>Under attack right now?</strong><span>Go to the checklist: what to save and what to look at first.</span></a>
+
+<section class="group">
+<h2>Start here</h2>
+<p>New to logs, or in the middle of an attack.</p>
+<div class="cards over-0">
+<a class="card" href="/guides/website-attacked-check-logs"><strong>My website was attacked</strong><span>A calm checklist for the first hour.</span></a>
+<a class="card" href="/guides/where-to-find-access-logs"><strong>Where to find your logs</strong><span>Nginx, Apache, IIS, Docker, cPanel and AWS.</span></a>
+<a class="card" href="/guides/how-to-read-an-access-log"><strong>How to read an access log</strong><span>What each field and status code means.</span></a>
+</div>
+</section>
+
+<section class="group">
+<h2>Find an attack</h2>
+<p>One guide for each kind, with commands to copy.</p>
+<div class="cards over-1">
+<a class="card" href="/guides/find-sql-injection-in-access-log"><strong>Find SQL injection</strong><span>Somebody is talking to your database.</span></a>
+<a class="card" href="/guides/find-brute-force-in-nginx-apache-logs"><strong>Spot a brute-force attack</strong><span>Password guessing, and whether one worked.</span></a>
+<a class="card" href="/guides/find-xss-in-access-log"><strong>Find XSS attempts</strong><span>Code aimed at your visitors' browsers.</span></a>
+<a class="card" href="/guides/find-path-traversal-in-access-log"><strong>Find path traversal</strong><span>Requests for files outside your site.</span></a>
+<a class="card" href="/guides/find-web-shell-in-access-log"><strong>Find a web shell</strong><span>The back door an attacker leaves behind.</span></a>
+<a class="card" href="/guides/find-id-enumeration-in-access-log"><strong>Find ID enumeration</strong><span>Reading other people's records, one by one.</span></a>
+<a class="card" href="/guides/find-scanners-and-fake-bots"><strong>Find scanners and fake bots</strong><span>Who is Google, and who only says so.</span></a>
+</div>
+</section>
+
+<section class="group">
+<h2>Protect your site</h2>
+<p>Block, slow down, and be ready for next time.</p>
+<div class="cards over-1">
+<a class="card" href="/guides/block-ip-address-nginx-apache"><strong>Block an address</strong><span>Nginx, Apache, ufw and iptables.</span></a>
+<a class="card" href="/guides/block-attacks-with-fail2ban"><strong>Block with fail2ban</strong><span>Let the server block repeat offenders itself.</span></a>
+<a class="card" href="/guides/real-visitor-address-behind-proxy"><strong>Real address behind a proxy</strong><span>Cloudflare, load balancers and Docker.</span></a>
+<a class="card" href="/guides/make-access-log-more-useful"><strong>Make your log more useful</strong><span>Four changes to make before the next attack.</span></a>
+</div>
+</section>
+
+<section class="group">
+<h2>Use TALON INVESTIGATOR</h2>
+<p>From the first upload to the finished report.</p>
+<div class="cards over-1">
+<a class="card" href="/guides/your-first-investigation"><strong>Your first investigation</strong><span>Create an account and upload a log.</span></a>
+<a class="card" href="/guides/read-the-report"><strong>Read the report</strong><span>Risk, score, stage and action explained.</span></a>
+<a class="card" href="/guides/supported-log-formats"><strong>Supported log formats</strong><span>What you can upload, with examples.</span></a>
+<a class="card" href="/guides/what-talon-can-miss"><strong>What it can miss</strong><span>The weak spots, said openly.</span></a>
+</div>
+</section>
+
+<section class="group">
+<h2>Reference</h2>
+<p>To keep open while you work.</p>
+<div class="cards over-2">
+<a class="card" href="/guides/attack-signs-cheat-sheet"><strong>Attack signs cheat sheet</strong><span>Every sign and its search on one page.</span></a>
+<a class="card" href="/guides/glossary"><strong>Glossary</strong><span>The words, in plain English.</span></a>
+</div>
+</section>
+
+<footer class="guide-foot"><a href="/">Home</a><a href="/privacy">Privacy Policy</a><a href="/terms">Terms of Use</a><span>© 2026 TALON INVESTIGATOR</span></footer>
+  </main>
+</div>
+</body>
+</html>

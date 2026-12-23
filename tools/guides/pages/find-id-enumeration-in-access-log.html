@@ -1,0 +1,50 @@
+title: How to find ID enumeration in an access log
+short: Find ID enumeration
+group: Find an attack
+card: Reading other people's records, one by one.
+description: Find visitors who read other people's records by counting through IDs, the hole known as IDOR or broken access control, and close it properly.
+---
+<p>Your address says <code>/api/orders/1001</code>. A curious visitor changes it to <code>1002</code>. If your site answers with somebody else's order, they can read all of them, one number at a time. This is called IDOR, or broken access control. OWASP puts <a href="https://owasp.org/Top10/" rel="noopener noreferrer">broken access control</a> at the top of its list of web risks.</p>
+
+<h2>Why it is easy to miss</h2>
+<p>There is no strange text to search for. Every request looks normal, and every answer is <code>200</code>. Only the <em>number of different IDs</em> gives it away.</p>
+
+<h2>1. Count the IDs per visitor</h2>
+{{note}}
+<p>Change <code>/api/orders/</code> to a page of your own that shows private records:</p>
+```show
+awk '$7 ~ "^/api/orders/[0-9]+" && !seen[$1, $7]++ {n[$1]++} END {for (ip in n) print n[ip], ip}' access.log | sort -rn | head -n 4
+```
+<p>Ordinary customers looked at one order each. One visitor looked at sixty.</p>
+<p>When the ID is in the query, as in <code>/order?id=1001</code>, change the first part to <code>$7 ~ "^/order\\?id=[0-9]+"</code>.</p>
+
+<h2>2. Look at the order</h2>
+```show
+grep -F '203.0.113.83 ' access.log | awk '{print $4, $7, $9, $10}' | head -n 5
+```
+<p>The numbers go up by one, three seconds apart. That is a program, not a person clicking.</p>
+
+<h2>3. What did they get?</h2>
+```show
+grep -F '203.0.113.83 ' access.log | awk '{print $9}' | sort | uniq -c
+```
+<ul>
+<li><strong>All <code>200</code>, with different sizes:</strong> the records were sent. Treat every one of them as seen, and list whose they were.</li>
+<li><strong><code>403</code> or <code>404</code>:</strong> your site refused. The check works.</li>
+<li><strong>All <code>200</code>, always the same size:</strong> perhaps an error page. Open one and look.</li>
+</ul>
+
+<h2>4. Make sure it is not somebody honest</h2>
+<p>A member of your staff, a search engine reading public products, or your own app loading a list can look the same. The question is whether the records are private. Reading sixty products is shopping. Reading sixty orders is not.</p>
+
+<h2>5. Fix it</h2>
+<p>Check, for every record, that it belongs to the person who asks. Put the owner in the query itself, so it cannot be forgotten:</p>
+```code
+# Open: anybody with a number gets the order
+order = db.execute("SELECT * FROM orders WHERE id = ?", (order_id,))
+
+# Safe: only the owner does
+order = db.execute("SELECT * FROM orders WHERE id = ? AND customer_id = ?",
+                   (order_id, current_user.id))
+```
+<p>Long random IDs make guessing harder, but they are not a check. A link that leaks still opens the record.</p>

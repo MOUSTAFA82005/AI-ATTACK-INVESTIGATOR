@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0e0f12">
+<title>How to read an access log · TALON INVESTIGATOR</title>
+<meta name="description" content="What every field in an Nginx or Apache access log line means, what the status codes tell you, and three short commands to get a first picture.">
+<link rel="canonical" href="https://talon-investigator.me/guides/how-to-read-an-access-log">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="TALON INVESTIGATOR">
+<meta property="og:title" content="How to read an access log">
+<meta property="og:description" content="What every field in an Nginx or Apache access log line means, what the status codes tell you, and three short commands to get a first picture.">
+<meta property="og:url" content="https://talon-investigator.me/guides/how-to-read-an-access-log">
+<meta property="og:image" content="https://talon-investigator.me/static/img/share.png?v=2">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">[{"@context":"https://schema.org","@type":"TechArticle","headline":"How to read an access log","description":"What every field in an Nginx or Apache access log line means, what the status codes tell you, and three short commands to get a first picture.","url":"https://talon-investigator.me/guides/how-to-read-an-access-log","datePublished":"2026-12-24","dateModified":"2026-12-24","inLanguage":"en","image":"https://talon-investigator.me/static/img/share.png?v=2","author":{"@type":"Organization","name":"TALON INVESTIGATOR","url":"https://talon-investigator.me/"},"publisher":{"@type":"Organization","name":"TALON INVESTIGATOR","url":"https://talon-investigator.me/"}},{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Guides","item":"https://talon-investigator.me/guides"},{"@type":"ListItem","position":2,"name":"How to read an access log","item":"https://talon-investigator.me/guides/how-to-read-an-access-log"}]}]</script>
+<link rel="icon" href="/static/img/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/static/css/base.css?v=ink79">
+<link rel="stylesheet" href="/static/css/guide.css?v=ink79">
+<script src="/static/js/guide.js?v=ink79" defer></script>
+</head>
+<body class="guide">
+<a class="skip" href="#content">Skip to the guide</a>
+<header class="top">
+  <div class="top-in">
+    <a class="brand" href="/">
+      <img class="mark" src="/static/img/mark.svg" width="34" height="34" alt="">
+      <span>TALON INVESTIGATOR</span>
+    </a>
+    <a class="top-link" href="/guides">Guides</a>
+    <span class="top-actions">
+      <a class="btn btn-small btn-ghost" href="/login">Log in</a>
+      <a class="btn btn-small btn-primary" href="/signup">Create account</a>
+    </span>
+  </div>
+</header>
+
+<details class="menu" id="menu">
+  <summary>Guides menu</summary>
+  <nav aria-label="Guides menu">
+    <div class="side-page">
+    <p class="side-head">On this page</p>
+    <ul>
+      <li><a href="#one-line-field-by-field">One line, field by field</a></li>
+      <li><a href="#status-codes">Status codes</a></li>
+      <li><a href="#encoded-characters">Encoded characters</a></li>
+      <li><a href="#get-a-first-picture">Get a first picture</a></li>
+    </ul>
+    </div>
+    <ul>
+      <li><a href="/guides">All guides</a></li>
+    </ul>
+    <div class="side-group">
+    <p class="side-head">Start here</p>
+    <ul>
+      <li><a href="/guides/website-attacked-check-logs">My website was attacked</a></li>
+      <li><a href="/guides/where-to-find-access-logs">Where to find your logs</a></li>
+      <li><a href="/guides/how-to-read-an-access-log" aria-current="page">How to read an access log</a></li>
+    </ul>
+    </div>
+    <div class="side-group">
+    <p class="side-head">Find an attack</p>
+    <ul>
+      <li><a href="/guides/find-sql-injection-in-access-log">Find SQL injection</a></li>
+      <li><a href="/guides/find-brute-force-in-nginx-apache-logs">Spot a brute-force attack</a></li>
+      <li><a href="/guides/find-xss-in-access-log">Find XSS attempts</a></li>
+      <li><a href="/guides/find-path-traversal-in-access-log">Find path traversal</a></li>
+      <li><a href="/guides/find-web-shell-in-access-log">Find a web shell</a></li>
+      <li><a href="/guides/find-id-enumeration-in-access-log">Find ID enumeration</a></li>
+      <li><a href="/guides/find-scanners-and-fake-bots">Find scanners and fake bots</a></li>
+    </ul>
+    </div>
+    <div class="side-group">
+    <p class="side-head">Protect your site</p>
+    <ul>
+      <li><a href="/guides/block-ip-address-nginx-apache">Block an address</a></li>
+      <li><a href="/guides/block-attacks-with-fail2ban">Block with fail2ban</a></li>
+      <li><a href="/guides/real-visitor-address-behind-proxy">Real address behind a proxy</a></li>
+      <li><a href="/guides/make-access-log-more-useful">Make your log more useful</a></li>
+    </ul>
+    </div>
+    <div class="side-group">
+    <p class="side-head">Use TALON INVESTIGATOR</p>
+    <ul>
+      <li><a href="/guides/your-first-investigation">Your first investigation</a></li>
+      <li><a href="/guides/read-the-report">Read the report</a></li>
+      <li><a href="/guides/supported-log-formats">Supported log formats</a></li>
+      <li><a href="/guides/what-talon-can-miss">What it can miss</a></li>
+    </ul>
+    </div>
+    <div class="side-group">
+    <p class="side-head">Reference</p>
+    <ul>
+      <li><a href="/guides/attack-signs-cheat-sheet">Attack signs cheat sheet</a></li>
+      <li><a href="/guides/glossary">Glossary</a></li>
+    </ul>
+    </div>
+  </nav>
+</details>
+
+<div class="shell">
+  <aside class="side">
+    <nav aria-label="Guides">
+    <ul>
+      <li><a href="/guides">All guides</a></li>
+    </ul>
+    <div class="side-group">
+    <p class="side-head">Start here</p>
+    <ul>
+      <li><a href="/guides/website-attacked-check-logs">My website was attacked</a></li>
+      <li><a href="/guides/where-to-find-access-logs">Where to find your logs</a></li>
+      <li><a href="/guides/how-to-read-an-access-log" aria-current="page">How to read an access log</a></li>
+    </ul>
+    </div>
+    <div class="side-group">
+    <p class="side-head">Find an attack</p>
+    <ul>
+      <li><a href="/guides/find-sql-injection-in-access-log">Find SQL injection</a></li>
+      <li><a href="/guides/find-brute-force-in-nginx-apache-logs">Spot a brute-force attack</a></li>
+      <li><a href="/guides/find-xss-in-access-log">Find XSS attempts</a></li>
+      <li><a href="/guides/find-path-traversal-in-access-log">Find path traversal</a></li>
+      <li><a href="/guides/find-web-shell-in-access-log">Find a web shell</a></li>
+      <li><a href="/guides/find-id-enumeration-in-access-log">Find ID enumeration</a></li>
+      <li><a href="/guides/find-scanners-and-fake-bots">Find scanners and fake bots</a></li>
+    </ul>
+    </div>
+    <div class="side-group">
+    <p class="side-head">Protect your site</p>
+    <ul>
+      <li><a href="/guides/block-ip-address-nginx-apache">Block an address</a></li>
+      <li><a href="/guides/block-attacks-with-fail2ban">Block with fail2ban</a></li>
+      <li><a href="/guides/real-visitor-address-behind-proxy">Real address behind a proxy</a></li>
+      <li><a href="/guides/make-access-log-more-useful">Make your log more useful</a></li>
+    </ul>
+    </div>
+    <div class="side-group">
+    <p class="side-head">Use TALON INVESTIGATOR</p>
+    <ul>
+      <li><a href="/guides/your-first-investigation">Your first investigation</a></li>
+      <li><a href="/guides/read-the-report">Read the report</a></li>
+      <li><a href="/guides/supported-log-formats">Supported log formats</a></li>
+      <li><a href="/guides/what-talon-can-miss">What it can miss</a></li>
+    </ul>
+    </div>
+    <div class="side-group">
+    <p class="side-head">Reference</p>
+    <ul>
+      <li><a href="/guides/attack-signs-cheat-sheet">Attack signs cheat sheet</a></li>
+      <li><a href="/guides/glossary">Glossary</a></li>
+    </ul>
+    </div>
+    </nav>
+  </aside>
+
+  <main id="content" tabindex="-1">
+<p class="crumb"><a href="/guides">Guides</a><span aria-hidden="true">/</span>Start here</p>
+<h1>How to read an access log</h1>
+<p class="updated">Last updated 24 December 2026</p>
+<p>An access log looks like noise until you know the order of the fields. After that, one line reads like a sentence: who asked, when, for what, and what they got.</p>
+
+<h2 id="one-line-field-by-field">One line, field by field</h2>
+<p>This is the <em>combined</em> format, the usual one in Nginx and Apache:</p>
+<pre class="code" tabindex="0" aria-label="Example to copy"><code>203.0.113.45 - - [14/Dec/2026:09:32:31 +0000] "GET /products?id=12%27 HTTP/1.1" 500 612 "-" "Mozilla/5.0 ... Firefox/145.0"</code></pre>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Fields of a log line"><table>
+<thead><tr><th scope="col">Part</th><th scope="col">Meaning</th><th scope="col">In awk</th></tr></thead>
+<tbody>
+<tr><td><code>203.0.113.45</code></td><td>Address of the visitor</td><td><code>$1</code></td></tr>
+<tr><td><code>- -</code></td><td>User names, almost always empty</td><td><code>$2</code> <code>$3</code></td></tr>
+<tr><td><code>[14/Dec/2026:…</code></td><td>Time, with the time zone after it</td><td><code>$4</code> <code>$5</code></td></tr>
+<tr><td><code>"GET</code></td><td>Method: GET reads, POST sends</td><td><code>$6</code></td></tr>
+<tr><td><code>/products?id=12%27</code></td><td>The page, and after <code>?</code> what the visitor sent</td><td><code>$7</code></td></tr>
+<tr><td><code>500</code></td><td>Status: what the server answered</td><td><code>$9</code></td></tr>
+<tr><td><code>612</code></td><td>Size of the answer in bytes</td><td><code>$10</code></td></tr>
+<tr><td><code>"-"</code></td><td>Referer: the page they came from</td><td><code>$11</code></td></tr>
+<tr><td><code>"Mozilla/5.0 …"</code></td><td>User agent: the browser they say they use</td><td><code>$12</code> on</td></tr>
+</tbody></table></div>
+<p>The visitor writes the page, the referer and the user agent, and can put anything there. Only the address, the time, the status and the size come from your server.</p>
+
+<h2 id="status-codes">Status codes</h2>
+<ul>
+<li><strong><code>200</code></strong> The page was sent. This says nothing about whether the request was harmless.</li>
+<li><strong><code>301</code>, <code>302</code></strong> Sent on to another page. After a login form, it often means the login worked.</li>
+<li><strong><code>401</code>, <code>403</code></strong> Refused: not logged in, or not allowed.</li>
+<li><strong><code>404</code></strong> No such page. Many of them from one address is somebody guessing.</li>
+<li><strong><code>429</code></strong> Too many requests: a rate limit worked.</li>
+<li><strong><code>500</code></strong> The application broke. Look closely at what was sent just before.</li>
+</ul>
+
+<h2 id="encoded-characters">Encoded characters</h2>
+<p>Characters with a special meaning are written as <code>%</code> and two digits. A few are worth knowing by heart, because attacks are full of them:</p>
+<p><code>%27</code> is <code>'</code> &nbsp; <code>%22</code> is <code>"</code> &nbsp; <code>%3C</code> is <code>&lt;</code> &nbsp; <code>%3E</code> is <code>&gt;</code> &nbsp; <code>%2F</code> is <code>/</code> &nbsp; <code>%2E</code> is <code>.</code> &nbsp; <code>%20</code> is a space</p>
+<p>This turns a line back into readable text:</p>
+<pre class="code" tabindex="0" aria-label="Example to copy"><code>python3 -c "import sys, urllib.parse as u; print(u.unquote_plus(sys.argv[1]))" "%3Cscript%3Ealert(1)%3C/script%3E"</code></pre>
+
+<h2 id="get-a-first-picture">Get a first picture</h2>
+<p class="note">The commands run on Linux, macOS and WSL, and expect the usual <em>combined</em> log format. The addresses and lines shown are made up.</p>
+<p>How many answers of each kind?</p>
+<pre class="cmd" tabindex="0" aria-label="Command"><code>awk '{print $9}' access.log | sort | uniq -c | sort -rn</code></pre>
+<pre class="out" tabindex="0" aria-label="Example output"><code>    561 200
+    190 401
+     18 404
+     11 302
+      2 500
+      1 403</code></pre>
+<p>Which pages are asked for most?</p>
+<pre class="cmd" tabindex="0" aria-label="Command"><code>awk '{print $7}' access.log | cut -d'?' -f1 | sort | uniq -c | sort -rn | head -n 5</code></pre>
+<pre class="out" tabindex="0" aria-label="Example output"><code>    202 /products
+    201 /login
+     74 /search
+     42 /style.css
+     41 /about</code></pre>
+<p>When was it busy?</p>
+<pre class="cmd" tabindex="0" aria-label="Command"><code>awk '{print substr($4, 2, 14)}' access.log | sort | uniq -c</code></pre>
+<pre class="out" tabindex="0" aria-label="Example output"><code>    433 14/Dec/2026:09
+    350 14/Dec/2026:10</code></pre>
+<p>Here the login page stands out: nearly as many visits as the product pages, and most of the <code>401</code> answers. That is where to look first. Go on with <a href="/guides/find-brute-force-in-nginx-apache-logs">how to spot a brute-force attack</a>.</p>
+
+<aside class="guide-try" aria-labelledby="try">
+<h2 id="try">Let TALON INVESTIGATOR read it for you</h2>
+<p>Upload the log, and see who attacked, what they tried and which requests prove it. The free plan takes logs up to 10 MB.</p>
+<a class="btn btn-primary" href="/signup">Try it free</a>
+</aside>
+
+<nav class="pager" aria-label="Previous and next guide">
+<a class="prev" href="/guides/where-to-find-access-logs"><small>Previous</small>Where to find your logs</a>
+<a class="next" href="/guides/find-sql-injection-in-access-log"><small>Next</small>Find SQL injection</a>
+</nav>
+
+<footer class="guide-foot"><a href="/">Home</a><a href="/privacy">Privacy Policy</a><a href="/terms">Terms of Use</a><span>© 2026 TALON INVESTIGATOR</span></footer>
+  </main>
+
+  <aside class="toc">
+    <nav aria-label="On this page">
+    <p class="side-head">On this page</p>
+    <ul>
+      <li><a href="#one-line-field-by-field">One line, field by field</a></li>
+      <li><a href="#status-codes">Status codes</a></li>
+      <li><a href="#encoded-characters">Encoded characters</a></li>
+      <li><a href="#get-a-first-picture">Get a first picture</a></li>
+    </ul>
+    </nav>
+  </aside>
+</div>
+</body>
+</html>
