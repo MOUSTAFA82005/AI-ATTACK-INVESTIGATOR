@@ -80,7 +80,10 @@ TITLES = {
 # What to do with a code nobody asked for. A reset code works without the old password, so it says so.
 IGNORE = "ignore this e-mail; nobody can log in without your password."
 IGNORE_RESET = "ignore this e-mail and your password stays the same. Do not give this code to anyone."
+# The same logo as the site's header: the falcon with the name beside it. It is one picture because e-mail
+# clients do not load the site's font.
 LOGO = Path(__file__).with_name("assets") / "mail-logo.png"
+LOGO_SIZE = (242, 44)  # shown at this size; the file is 3 times larger for sharp screens
 
 # Colours from the site's theme (frontend/static/css/base.css). E-mail clients ignore CSS
 # variables, so every style is written inline on tables.
@@ -131,7 +134,10 @@ def build_html(code, purpose, logo_cid=None):
         for i, d in enumerate(code)
     )
     logo = (
-        f'<img src="cid:{logo_cid}" width="44" height="44" alt="" style="display:block;border:0;">' if logo_cid else ""
+        f'<img src="cid:{logo_cid}" width="{LOGO_SIZE[0]}" height="{LOGO_SIZE[1]}" alt="{APP}" '
+        f'style="display:block;border:0;color:#ffffff;font:700 20px/1 {FONT};">'
+        if logo_cid
+        else _text(APP, f"font:700 20px/1 {FONT};")
     )
     if code:
         preheader = f"{html.escape(code)} is your {APP} code. It works once, for 10 minutes."
@@ -165,12 +171,7 @@ def build_html(code, purpose, logo_cid=None):
 <tr><td align="center" style="padding:40px 16px;">
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:520px;">
     <tr><td style="padding:0 4px 22px;">
-      <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
-        <td style="padding-right:12px;vertical-align:middle;">{logo}</td>
-        <td style="vertical-align:middle;">
-          {_text("TALON", f"font:800 20px/1 {FONT};letter-spacing:1px;")}
-          {_text("INVESTIGATOR", f"font:600 10px/1 {FONT};letter-spacing:3px;opacity:.65;padding-top:4px;")}
-        </td></tr></table>
+      {logo}
     </td></tr>
     <tr><td {_bg(LINE)}padding:1px;border-radius:20px;">
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" {_bg(CARD)}border-radius:19px;overflow:hidden;">
