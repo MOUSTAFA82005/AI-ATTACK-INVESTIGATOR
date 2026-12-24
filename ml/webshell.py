@@ -49,16 +49,16 @@ _SHELL_FIELD = re.compile(
 )
 _NAMES = (
     "id|whoami|uname|ls|dir|cat|pwd|ps|w|env|set|ver|hostname|ifconfig|ipconfig|netstat|ss|systeminfo|tasklist|"
-    "wget|curl|nc|ncat|bash|sh|python3?|perl|php|powershell|cmd(?:\\.exe)?|chmod|chown|rm|mv|cp|mkdir|echo|touch|"
-    "find|grep|head|tail|tar|type|net|crontab|kill|sudo|su|base64"
+    "wget|curl|nc|ncat|netcat|nc\\.(?:traditional|openbsd)|bash|sh|python3?|perl|php|powershell|cmd(?:\\.exe)?|"
+    "chmod|chown|rm|mv|cp|mkdir|echo|touch|find|grep|head|tail|tar|type|net|crontab|kill|sudo|su|base64"
 )
 _COMMAND = re.compile(rf"^\s*(?:/(?:usr/)?s?bin/)?(?:{_NAMES})(?:\s.*|[;|&].*)?$", re.I | re.S)
 # Clear without knowing the page: words that are not an everyday value of a field called "cmd".
 _CLEAR = re.compile(
     r"^\s*(?:whoami|ifconfig|ipconfig|systeminfo|tasklist|uname(?:\s+-\w+)?|netstat(?:\s+-\w+)?|"
     r"id\s*[;|&].*|ls\s+[-/.].*|dir\s+[a-z]:.*|cat\s+[/.].*|(?:wget|curl)\s+\S*(?:https?:|/).*|chmod\s+\S+\s+\S+.*|"
-    r"(?:nc|ncat)\s+-?\S+\s+\S+.*|(?:ba)?sh\s+-[ci].*|powershell\s+-.*|(?:/usr)?/s?bin/\S+.*|net\s+user.*|"
-    r"rm\s+-.*|python3?\s+-c.*)$",
+    r"(?:nc|ncat|netcat|nc\.(?:traditional|openbsd))\s+-?\S+\s+\S+.*|(?:ba)?sh\s+-[ci].*|powershell\s+-.*|"
+    r"(?:/usr)?/s?bin/\S+.*|net\s+user.*|rm\s+-.*|python3?\s+-c.*)$",
     re.I | re.S,
 )
 
