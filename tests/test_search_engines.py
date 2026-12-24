@@ -75,3 +75,18 @@ def test_static_files_are_cached_and_results_are_not():
     assert "cache-control" not in client.get("/static/nope.css?v=1").headers or \
         "immutable" not in client.get("/static/nope.css?v=1").headers.get("cache-control", "")
     assert client.get("/api/plans").headers.get("cache-control") == "no-store"
+
+
+def test_every_page_has_the_icons_and_favicon_ico_answers():
+    ico = client.get("/favicon.ico")
+    assert ico.status_code == 200 and ico.content[:4] == b"\x00\x00\x01\x00"
+    assert client.head("/favicon.ico").status_code == 200
+    pages = [*(ROOT / "frontend").glob("*.html"), *(ROOT / "frontend" / "guides").glob("*.html")]
+    assert len(pages) > 20
+    links = set()
+    for page in pages:
+        icons = re.findall(r'<link rel="(?:icon|apple-touch-icon)" href="([^"]+)"', page.read_text(encoding="utf-8"))
+        assert len(icons) == 4, page.name
+        links.update(icons)
+    for link in (*links, "/static/img/favicon-safe.svg"):  # the green one is set by falcon.js
+        assert client.get(link).status_code == 200, link
