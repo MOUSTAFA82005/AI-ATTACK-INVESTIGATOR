@@ -52,8 +52,8 @@
 
   /** The tab icon: green eye for a clean result, red otherwise. */
   function favicon(state) {
-    const link = document.querySelector('link[rel="icon"]');
-    if (link) link.href = state === "safe" ? "/static/img/icon-safe.svg" : "/static/img/icon.svg";
+    const link = document.querySelector('link[rel="icon"][type="image/svg+xml"]');
+    if (link) link.href = state === "safe" ? "/static/img/favicon-safe.svg" : "/static/img/favicon.svg";
   }
 
   /** Fill every <span data-falcon="state" data-size="N"> placeholder on the page. */

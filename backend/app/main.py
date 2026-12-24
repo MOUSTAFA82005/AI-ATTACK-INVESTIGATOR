@@ -100,6 +100,14 @@ for _path, _file in PAGES.items():
     app.add_api_route(_path, (lambda f=_file: FileResponse(FRONTEND / f)), methods=["GET"], include_in_schema=False)
 app.mount("/static", StaticFiles(directory=FRONTEND / "static"), name="static")
 
+
+@app.api_route("/favicon.ico", methods=["GET", "HEAD"], include_in_schema=False)
+def favicon():
+    """Search engines and old browsers ask for this address without reading the page."""
+    return FileResponse(FRONTEND / "static" / "img" / "favicon.ico", media_type="image/x-icon",
+                        headers={"Cache-Control": "public, max-age=86400"})
+
+
 # Search engines: what to read (the public pages) and what to leave alone (the API, sign-in steps). The dashboard
 # stays readable on purpose: it carries noindex, which Google only sees if it may open the page.
 PUBLIC_PAGES = ("/", *GUIDES, "/signup", "/privacy", "/terms")
