@@ -21,9 +21,9 @@
 <link rel="icon" href="/static/img/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="/static/img/favicon-96.png" type="image/png" sizes="96x96">
 <link rel="apple-touch-icon" href="/static/img/apple-touch-icon.png">
-<link rel="stylesheet" href="/static/css/base.css?v=ink83">
-<link rel="stylesheet" href="/static/css/guide.css?v=ink83">
-<script src="/static/js/guide.js?v=ink83" defer></script>
+<link rel="stylesheet" href="/static/css/base.css?v=ink84">
+<link rel="stylesheet" href="/static/css/guide.css?v=ink84">
+<script src="/static/js/guide.js?v=ink84" defer></script>
 </head>
 <body class="guide">
 <a class="skip" href="#content">Skip to the guide</a>
@@ -181,7 +181,7 @@
 <pre class="code" tabindex="0" aria-label="Example to copy"><code>{"time": "2026-12-14T09:32:31Z", "remote_addr": "203.0.113.45", "request_method": "GET", "request_uri": "/products?id=12", "status": 200, "body_bytes_sent": 5120}</code></pre>
 
 <h2 id="aws-load-balancers">AWS load balancers</h2>
-<p>Access logs of the Application and Classic Load Balancer work as they come from S3. Unpack the <code>.gz</code> files first.</p>
+<p>Access logs of the Application and Classic Load Balancer work as they come from S3. Upload the <code>.gz</code> files as they are.</p>
 
 <h2 id="what-makes-a-report-better">What makes a report better</h2>
 <div class="table-wrap" tabindex="0" role="region" aria-label="Fields and what they are for"><table>
@@ -195,7 +195,7 @@
 
 <h2 id="if-the-file-is-not-accepted">If the file is not accepted</h2>
 <ul>
-<li><strong>It ends in <code>.gz</code>:</strong> unpack it with <code>gunzip</code>.</li>
+<li><strong>It is a <code>.zip</code> or <code>.tar.gz</code>:</strong> unpack it and upload the log inside. A plain <code>.gz</code> log works as it is.</li>
 <li><strong>It is an error log.</strong> Take <code>access.log</code>, not <code>error.log</code>.</li>
 <li><strong>It has your own fields at the end.</strong> Cut them off, as shown in <a href="/guides/make-access-log-more-useful">make your log more useful</a>.</li>
 <li><strong>It is too big.</strong> Take the part you need, as in <a href="/guides/your-first-investigation">your first investigation</a>.</li>

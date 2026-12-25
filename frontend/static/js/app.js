@@ -327,14 +327,14 @@
   function renderNew() {
     setPage("New investigation");
     let file = null;
-    const input = el("input", { type: "file", accept: ".log,.txt,.json,text/plain,application/json", hidden: true });
+    const input = el("input", { type: "file", accept: ".log,.txt,.json,.gz,text/plain,application/json,application/gzip,application/x-gzip", hidden: true });
     const fileLine = el("div", { class: "file" });
     const drop = el("div", { class: "drop", tabindex: 0, role: "button", "aria-label": "Choose a log file" },
       el("svg", { width: 44, height: 44, viewBox: "0 0 44 44", "aria-hidden": "true" },
         el("rect", { x: 9, y: 6, width: 26, height: 32, rx: 4, fill: "none", stroke: "currentColor", "stroke-width": 2, opacity: ".5" }),
         el("path", { d: "M22 28V16m-5 5 5-5 5 5", fill: "none", stroke: "currentColor", "stroke-width": 2.2, "stroke-linecap": "round", "stroke-linejoin": "round" })),
       el("h2", {}, "Drop an access log here"),
-      el("p", {}, "or click to choose one. Nginx or Apache combined, JSON lines, IIS or W3C."),
+      el("p", {}, "or click to choose one. Nginx or Apache combined, JSON lines, IIS or W3C, plain or .gz."),
       el("p", {}, "A saved result (.json) opens without running the models again."),
       fileLine, input);
     const go = el("button", { class: "btn btn-primary btn-wide", type: "button", disabled: true }, "Investigate");
@@ -382,7 +382,7 @@
 
     const pick = (f) => {
       file = f || null;
-      fileLine.textContent = file ? `${file.name}  (${(file.size / 1048576).toFixed(1)} MB)` : "";
+      fileLine.textContent = file ? `${file.name}  (${file.size < 104858 ? `${Math.max(1, Math.round(file.size / 1024))} KB` : `${(file.size / 1048576).toFixed(1)} MB`}${/\.gz$/i.test(file.name) ? ", compressed" : ""})` : "";
       go.disabled = !file;
       go.textContent = file && /\.json$/i.test(file.name) ? "Open saved result" : "Investigate";
       msg.hidden = true;

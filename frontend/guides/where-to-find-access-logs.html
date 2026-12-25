@@ -21,9 +21,9 @@
 <link rel="icon" href="/static/img/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="/static/img/favicon-96.png" type="image/png" sizes="96x96">
 <link rel="apple-touch-icon" href="/static/img/apple-touch-icon.png">
-<link rel="stylesheet" href="/static/css/base.css?v=ink83">
-<link rel="stylesheet" href="/static/css/guide.css?v=ink83">
-<script src="/static/js/guide.js?v=ink83" defer></script>
+<link rel="stylesheet" href="/static/css/base.css?v=ink84">
+<link rel="stylesheet" href="/static/css/guide.css?v=ink84">
+<script src="/static/js/guide.js?v=ink84" defer></script>
 </head>
 <body class="guide">
 <a class="skip" href="#content">Skip to the guide</a>
@@ -187,7 +187,7 @@
 <p>One server can hold many sites, and each may have its own log. Take the one that belongs to the site you are checking. If you see <code>access_log off</code>, nothing is being written: turn it on today, because you cannot recover what was never logged.</p>
 
 <h2 id="shared-hosting">Shared hosting</h2>
-<p>In cPanel, open <strong>Metrics</strong>, then <strong>Raw Access</strong>, and download the file for your domain. Turn on the option that keeps the logs of past months. In other panels look for "Access logs" or "Raw logs". If you cannot find it, ask your host for "the raw access log of my domain".</p>
+<p>In cPanel, open <strong>Metrics</strong>, then <strong>Raw Access</strong>, and download the file for your domain. It comes as a <code>.gz</code> file: upload it as it is. Turn on the option that keeps the logs of past months. In other panels look for "Access logs" or "Raw logs". If you cannot find it, ask your host for "the raw access log of my domain".</p>
 
 <h2 id="docker">Docker</h2>
 <p>The official Nginx and Apache images send the log to the container's output instead of a file. This saves it, and leaves out the error messages:</p>

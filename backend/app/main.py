@@ -45,7 +45,7 @@ from ml.probes import PROBE_REASON, probe_rows  # noqa: E402
 from ml.webshell import REASON as WEB_SHELL_REASON  # noqa: E402
 from backend.app.privacy import mask_path, mask_secrets  # noqa: E402
 from backend.app.auth import COOKIE, bootstrap_from_env, get_auth, is_https, require_user  # noqa: E402
-from backend.app import accounts, campaigns, feedback, history, plans, sample, social, trusted  # noqa: E402
+from backend.app import accounts, campaigns, feedback, history, plans, sample, social, trusted, unpack  # noqa: E402
 
 # The API description pages (/docs, /redoc, /openapi.json) are off: they map every endpoint
 # for a stranger. Set AAI_API_DOCS=1 on your own laptop to see them.
@@ -197,11 +197,11 @@ def _refuse_early(request):
     return None
 
 
-def _too_large(user, limit_mb):
+def _too_large(user, limit_mb, what="File"):
     more = ""
     if limit_mb < MAX_UPLOAD_MB:
         more = f" Your {plans.PLANS[plans.account_plan(user)]['name']} plan allows {limit_mb} MB. Bigger plans take bigger logs (Account page)."
-    return f"File is larger than {limit_mb} MB. Upload a smaller log or split it into parts.{more}"
+    return f"{what} is larger than {limit_mb} MB. Upload a smaller log or split it into parts.{more}"
 
 
 @app.middleware("http")
@@ -307,7 +307,7 @@ async def _run(user, work, *args):
 
 
 async def _read_upload(file: UploadFile, user=None):
-    """Checks the model and the file size of the account's plan; returns the raw bytes."""
+    """Checks the model and the file size of the account's plan; returns the log's bytes (a .gz is unpacked)."""
     if detector is None:
         raise HTTPException(
             503,
@@ -325,6 +325,12 @@ async def _read_upload(file: UploadFile, user=None):
     raw = await file.read(limit_bytes + 1)
     if len(raw) > limit_bytes:
         raise HTTPException(413, _too_large(user, limit_mb))
+    try:
+        raw = await run_in_threadpool(unpack.unpack, raw, limit_bytes)
+    except unpack.TooLarge:
+        raise HTTPException(413, _too_large(user, limit_mb, "The log inside this .gz file")) from None
+    except unpack.Unreadable as e:
+        raise HTTPException(400, str(e)) from None
     if not raw.strip():
         raise HTTPException(400, "The file is empty. Upload an access log that contains at least one line.")
     return raw
