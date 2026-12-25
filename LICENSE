@@ -1,0 +1,39 @@
+TALON INVESTIGATOR
+Copyright (c) 2026 the owners of TALON INVESTIGATOR. All rights reserved.
+
+This is proprietary software. It is not open source.
+
+"The Work" means everything in this repository and its releases that is ours:
+the source code, the trained models, the documentation, the design of the
+website, and the TALON INVESTIGATOR name, logo and pictures.
+
+You may view this repository on GitHub, and use the functions GitHub gives its
+users there, as GitHub's Terms of Service allow.
+
+You may also run a copy on your own computer, only to prepare a change that you
+propose to us. By proposing a change you confirm that it is your own work, and
+you allow the owners of TALON INVESTIGATOR to use, change, sell and license it
+as part of the Work, for ever and without payment.
+
+Apart from that, without our written permission you may not:
+
+  1. copy, change, publish, share, sell or license the Work or any part of it;
+  2. run the Work, or offer it or anything built from it as a service;
+  3. use the trained models, or their output, to build or train another product;
+  4. use the TALON INVESTIGATOR name, logo or pictures for another product, or
+     in a way that suggests we made or support it.
+
+Using the website https://talon-investigator.me is covered by its Terms of Use:
+https://talon-investigator.me/terms
+
+Third-party material is not covered by this licence and stays under the terms of
+its own owners. This includes the fonts in frontend/static/fonts (SIL Open Font
+License, see the OFL files there), the Google and GitHub logos, the public
+payload lists in lab/generator/payloads (their sources are named in the files or
+in lab/generator/build_v4_payloads.py), the public datasets named in
+docs/RESULTS.md, and the libraries in requirements.txt.
+
+The Work is provided "as is", without warranty of any kind. To the extent the
+law allows, the owners are not liable for any damage that comes from it.
+
+To ask for permission: talon.investigator@gmail.com

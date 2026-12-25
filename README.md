@@ -80,6 +80,10 @@ Built with Python, FastAPI, XGBoost and SQLite. The site is plain HTML, CSS and 
 
 **Use it responsibly.** The attack traffic in this repository was only ever sent to our own lab, vulnerable apps on 127.0.0.1. Never point these scripts at a site that is not yours.
 
+## Rights
+
+© 2026 the owners of TALON INVESTIGATOR. All rights reserved. This is not open source: you can read the code here, but copying it, offering it as a service or using the models, name or logo needs our written permission. See [LICENSE](LICENSE).
+
 ---
 
 [talon-investigator.me](https://talon-investigator.me)
