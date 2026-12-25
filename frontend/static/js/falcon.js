@@ -1,6 +1,6 @@
 "use strict";
 // The falcon mark as a live element. Its eye is the site's status light:
-//   watch  = red, the default brand look        threat = red, pulsing (attacks found)
+//   watch  = red, the default brand look        threat = red (attacks found)
 //   safe   = green (nothing found / all good)   scan   = a light sweeps the falcon while it works
 //   error  = red and a short shake (wrong login) sleep  = eye nearly closed (nothing to show yet)
 // Built with DOM calls only (no innerHTML), so it works under the page's strict CSP.
@@ -35,7 +35,6 @@
     const scan = node("g", { "clip-path": "url(#" + id + "c)" }, svg);
     node("rect", { class: "f-scan", x: 0, y: -20, width: 100, height: 14 }, scan);
     const eye = node("g", { class: "f-eye" }, svg);
-    node("ellipse", { class: "f-glow", cx: 61.5, cy: 28.5, rx: 10, ry: 8 }, eye);
     node("path", { class: "f-iris", d: EYE }, eye);
     return svg;
   }

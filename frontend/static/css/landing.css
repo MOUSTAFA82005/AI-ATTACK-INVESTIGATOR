@@ -231,16 +231,11 @@ main > section:not(.hero):not(.marquee):not(.stats) { margin-top: 140px; }
 .sec-grid { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); gap: 48px; align-items: start; }
 .shield { width: 220px; margin-top: 40px; }
 .shield svg { width: 100%; overflow: visible; display: block; }
-/* The falcon on its own; its eye goes from red (attack seen) to green (handled), again and again. */
+/* The falcon on its own, with a steady red eye. */
 .sh-falcon { opacity: 0; transform: translateY(16px) scale(.92); transform-origin: 50% 50%; transform-box: fill-box;
              transition: opacity 1.1s var(--ease), transform 1.1s var(--ease); filter: none; }
 .shield.in .sh-falcon { opacity: 1; transform: none; }
 .sh-eye { fill: #e5484d; }
-.sh-glow { fill: #e5484d; opacity: .4; filter: blur(3px); }
-.shield.in .sh-eye { animation: eye-fill 5s ease-in-out 1.4s infinite; }
-.shield.in .sh-glow { animation: eye-glow 5s ease-in-out 1.4s infinite; }
-@keyframes eye-fill { 0%, 30% { fill: #e5484d; } 45%, 85% { fill: #ecf3f2; } 100% { fill: #e5484d; } }
-@keyframes eye-glow { 0%, 30% { fill: #e5484d; opacity: .4; } 45%, 85% { fill: #ecf3f2; opacity: .8; } 100% { fill: #e5484d; opacity: .4; } }
 .sec-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
 .sec-list li { padding: 22px; display: grid; gap: 6px; transition: transform .4s var(--ease); }
 .sec-list li:hover { transform: translateY(-4px); }
@@ -339,7 +334,6 @@ main > section:not(.hero):not(.marquee):not(.stats) { margin-top: 140px; }
   filter: none; }
 .hero-falcon .falcon { width: 100%; height: 100%; }
 .hero-falcon .f-body { opacity: .15; }
-.hero-falcon .f-glow { opacity: .9; }
 @media (max-width: 640px) { .hero-falcon { display: none; } }
 
 /* ------------------------------------------------------------ pricing */
@@ -369,14 +363,12 @@ main > section:not(.hero):not(.marquee):not(.stats) { margin-top: 140px; }
 .j-fill { background: var(--threat); }
 .ring-seg.s1, .ring-seg.s2, .ring-seg.s3 { filter: none; }
 .sh-falcon { filter: none; }
-.sh-glow { display: none; }
 .cta-glow { display: none; }
 .cta-card { border-radius: var(--r-xl); }
 .footer { background: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
 .foot-word { background: linear-gradient(180deg, rgba(236, 243, 242, .14), rgba(236, 243, 242, 0) 85%); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .hero-falcon { filter: none; }
 .hero-falcon .f-body { opacity: .07; }
-.hero-falcon .f-glow { display: none; }
 .nav { -webkit-backdrop-filter: none; backdrop-filter: none; }
 /* Numbered section labels: "01 / HOW IT WORKS". */
 .eyebrow { background: none; color: var(--muted); font-weight: 500; }
@@ -387,9 +379,6 @@ main > section:not(.hero):not(.marquee):not(.stats) { margin-top: 140px; }
 
 /* Night teal: the key headline word takes the falcon-eye red. */
 .grad-text { color: var(--c-eye); -webkit-text-fill-color: var(--c-eye); }
-/* Night teal: the shield falcon's eye goes red (attack seen) to teal (handled). */
-@keyframes eye-fill { 0%, 30% { fill: #e5484d; } 45%, 85% { fill: #3e9fb0; } 100% { fill: #e5484d; } }
-@keyframes eye-glow { 0%, 30% { fill: #e5484d; opacity: .4; } 45%, 85% { fill: #3e9fb0; opacity: .55; } 100% { fill: #e5484d; opacity: .4; } }
 /* Hero log card sits a little higher, closer to the falcon's eye; its chips move with it. */
 .hero-visual .tape { position: relative; top: -24px; }
 .chip-a { top: -78px; }
