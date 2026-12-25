@@ -1,7 +1,6 @@
-# TALON INVESTIGATOR: the whole project on one page
+# TALON INVESTIGATOR on one page
 
-AI2 course project, Faculty of Computers and Information, Mansoura University.
-Final version: **v12** (git tag `v12.0-final-test`). Every number below comes from a file in `results/`.
+Current version: **v12** (git tag `v12.0-final-test`). Every number below comes from a file in `results/`.
 
 ---
 
@@ -33,7 +32,7 @@ access log ─► parser ─► detector ─► sessions ─► attack type ─�
 | Unusual requests | Isolation Forest (review mark only, never changes a verdict) |
 
 The dashboard (FastAPI + plain HTML/JS) has accounts with e-mail login codes, saved investigations, notifications,
-trusted addresses, detection of distributed campaigns (many addresses, one tool), and masks passwords and tokens in results. Everything runs on one machine, offline.
+trusted addresses, detection of distributed campaigns (many addresses, one tool), and masks passwords and tokens in results. Everything runs on one server, and no log is sent to an outside AI service.
 
 ---
 
@@ -92,31 +91,19 @@ v12 keeps the v11 models and adds three code fixes; its regression run on every 
 | v11 | Detector also trained on Biblio-US17 Jan-May | Jun-Jul of the same site: 0.820 vs 0.744 (v10), false alarms 0 |
 | v12 | 3 code fixes from real traffic, no retraining | secrepo 15 days: attackers caught 0.145 → 0.313, normal visitors blocked 19 → 0: **better** |
 
-Full tables: `README.md` → Results, and `results/final_vN/`.
+Full tables: [RESULTS.md](RESULTS.md) and `results/final_vN/`.
 
 ---
 
-## 4. Future work
+## 4. What comes next
 
 Address reputation (threat-intelligence feeds), more real behaviour data (enumeration, multi-step attacks), a live mode that reads the log as it is written, pushing the suggested rules straight to ModSecurity or Nginx, and learning each site's normal traffic.
 
 ---
 
-## 5. Team
+## 5. Run it
 
-| Member | Role |
-|---|---|
-| Mostafa Safi Mostafa Soliman | Data (datasets, conversion, labels), models and training, frontend (dashboard and landing page) |
-| Mostafa El-Hassanein El-Hassanein El-Shaarawy | Running the tests, Docker lab, traffic generator |
-| Mariam Mohamed Mansour | Backend (FastAPI server and investigation API) |
-
-Instructor: Dr. Sara El-Metwally · TA: Eng. Asmaa Nagib
-
----
-
-## 6. Run it
-
-Follow `README.md` → Quick start: clone, install `deploy/requirements.txt`, unpack
+Follow [DEVELOPMENT.md](DEVELOPMENT.md): clone, install `deploy/requirements.txt`, unpack
 [`talon-models-v12.zip`](https://github.com/MOUSTAFA82005/AI-ATTACK-INVESTIGATOR/releases/download/v12.0-final-test/talon-models-v12.zip)
 from the `v12.0-final-test` release, then:
 
@@ -126,4 +113,4 @@ from the `v12.0-final-test` release, then:
 
 Open http://127.0.0.1:8000, log in, **New investigation**, upload a log.
 
-Tests: `python -m pytest -q` → 349 passed.
+Tests: `python -m pytest -q` (498 tests).

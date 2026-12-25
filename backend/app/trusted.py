@@ -2,7 +2,7 @@
 its reverse proxy, a monitoring service).
 
 Many people behind one address can look like one busy visitor, so the session layer may flag them
-(README, Limitations). Detection is NOT changed: the visitor keeps its risk level, reasons and stage,
+(docs/DEVELOPMENT.md). Detection is NOT changed: the visitor keeps its risk level, reasons and stage,
 exactly as the measured system scored it. Only the suggested action changes: a trusted visitor is never
 blocked or rate-limited, and the page says why. The model's own action is kept in `model_action`.
 

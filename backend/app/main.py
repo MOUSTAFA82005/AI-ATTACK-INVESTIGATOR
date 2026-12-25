@@ -312,7 +312,7 @@ async def _read_upload(file: UploadFile, user=None):
         raise HTTPException(
             503,
             "The detection model is not loaded. Put models/detector.joblib in place "
-            "(python -m ml.train_detector, or get it from Safi) and restart the server.",
+            "(see docs/DEVELOPMENT.md) and restart the server.",
         )
 
     limit_bytes, limit_mb = MAX_UPLOAD_BYTES, MAX_UPLOAD_MB

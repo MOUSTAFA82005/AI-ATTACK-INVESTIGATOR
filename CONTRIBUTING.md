@@ -1,48 +1,25 @@
-# Working together
+# Contributing to TALON INVESTIGATOR
+
+Found a bug, a missed attack or a false alarm? Tell us from **Account > Feedback** on [talon-investigator.me](https://talon-investigator.me), or propose a change here.
+
+## Propose a change
+
+1. Fork the repository and create a branch from `main`.
+2. Set it up with [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
+3. Keep the change to one subject, and add a test for it.
+4. Run `python -m pytest tests`.
+5. Open a pull request to `main`. Say what changes for the user and how you checked it.
+
+`main` is the version that runs on the site. It is protected and only changes through a pull request. `devlope` follows it.
 
 ## Rules
-1. Branches:
-   - `safi`, `elsharawy` and `mariam`: personal branches, each of us works only on their own.
-   - `devlope`: integration branch where all our work comes together (not protected).
-   - `main`: stable version only (milestones, demo, final submission). Protected.
-2. When a task is done, merge your branch into `devlope` (directly, or with a Pull Request if you want). No review required.
-3. When `devlope` works end to end (e.g. the week 6 milestone), open a Pull Request from `devlope` to `main`.
-4. Merge into `devlope` often (at least once a week, ideally per task), and pull `devlope` into your branch before starting new work, so the branches never drift far apart.
-5. Never commit directly to `main`.
-6. Folder ownership (to avoid conflicts):
-   - Elsharawy: `lab/`, `data/`, `frontend/` (lab, traffic generator, label files, UI)
-   - Safi: `ml/`, `eval/`, `results/`, `notebooks/` (models, experiments, frozen results)
-   - Mariam: `backend/`, `tests/` (API and its tests)
-7. Notebooks: one per person, named with your name, e.g. `notebooks/safi_baseline.ipynb`.
-   Code you want to reuse moves into a `.py` file in `ml/`.
-8. Never commit data, logs, saved models, `config/` (e-mail password) or `var/` (accounts database). `.gitignore` blocks them.
-9. Never edit anything under `results/final_v*/` after its sealed run, and never open `data/sealed/`.
-10. Code, comments and docs are written in English.
 
-## First time
-```powershell
-git clone https://github.com/MOUSTAFA82005/AI-ATTACK-INVESTIGATOR.git
-cd AI-ATTACK-INVESTIGATOR
-git checkout safi        # or: elsharawy / mariam
-```
-
-## Daily flow
-```powershell
-git checkout safi
-git pull origin devlope  # bring in your teammates' merged work
-# ... work ...
-git add .
-git commit -m "Short description of the change"
-git push
-```
-When a task is done, merge it into `devlope`:
-```powershell
-git checkout devlope
-git pull
-git merge safi
-git push
-git checkout safi
-```
+- Never commit logs, datasets, model files, `config/` (e-mail password) or `var/` (accounts database). `.gitignore` blocks them.
+- Never put a real log line, address, password or token in a pull request. Use made-up ones and documentation addresses such as `203.0.113.0/24`.
+- Never edit anything under `results/final_v*/` after its sealed run, and never open `data/sealed/`.
+- Code, comments and docs are written in English.
+- The site loads no outside scripts, styles or fonts.
 
 ## Ethics
+
 All attack scripts run only against our own lab on 127.0.0.1. Never point them at any other site.
