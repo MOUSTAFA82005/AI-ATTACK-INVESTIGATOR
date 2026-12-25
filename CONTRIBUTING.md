@@ -12,6 +12,10 @@ Found a bug, a missed attack or a false alarm? Tell us from **Account > Feedback
 
 `main` is the version that runs on the site. It is protected and only changes through a pull request. `devlope` follows it.
 
+## Rights
+
+TALON INVESTIGATOR is not open source. You may run a copy on your own computer only to prepare a change for us. By proposing a change you confirm that it is your own work, and you allow the owners to use, change, sell and license it as part of TALON, for ever and without payment. See [LICENSE](LICENSE).
+
 ## Rules
 
 - Never commit logs, datasets, model files, `config/` (e-mail password) or `var/` (accounts database). `.gitignore` blocks them.
