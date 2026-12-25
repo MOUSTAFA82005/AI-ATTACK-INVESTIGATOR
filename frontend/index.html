@@ -21,11 +21,11 @@
 <link rel="icon" href="/static/img/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="/static/img/favicon-96.png" type="image/png" sizes="96x96">
 <link rel="apple-touch-icon" href="/static/img/apple-touch-icon.png">
-<link rel="stylesheet" href="/static/css/base.css?v=ink82">
-<link rel="stylesheet" href="/static/css/landing.css?v=ink82">
-<script src="/static/js/fx.js?v=ink82" defer></script>
-<script src="/static/js/falcon.js?v=ink82" defer></script>
-<script src="/static/js/landing.js?v=ink82" defer></script>
+<link rel="stylesheet" href="/static/css/base.css?v=ink83">
+<link rel="stylesheet" href="/static/css/landing.css?v=ink83">
+<script src="/static/js/fx.js?v=ink83" defer></script>
+<script src="/static/js/falcon.js?v=ink83" defer></script>
+<script src="/static/js/landing.js?v=ink83" defer></script>
 </head>
 <body>
 <div class="progress-bar" id="progress" aria-hidden="true"></div>
@@ -64,7 +64,7 @@
       <div class="hero-cta reveal" data-d=".24">
         <a class="btn btn-primary btn-lg" href="/signup">Create account
           <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
-        <a class="btn btn-ghost btn-lg" href="#how">See how it works</a>
+        <a class="btn btn-ghost btn-lg" href="/sample">Try a sample log</a>
       </div>
       <p class="beta-line reveal" data-d=".28">TALON is in beta. Features may change and results can be wrong, so review them before you act.</p>
       <ul class="hero-trust reveal" data-d=".32">
@@ -273,7 +273,7 @@
             <tr><th scope="col">Sealed test</th><th scope="col">Measure</th><th scope="col">Rules only</th><th scope="col">TALON</th></tr>
           </thead>
           <tbody>
-            <tr><th scope="row">University library log <span>real attacks, site never seen in training</span></th><td>attack families caught</td><td><span class="bar-cell" data-w="10">7.7%</span></td><td class="win"><span class="bar-cell" data-w="100">74.4%</span></td></tr>
+            <tr><th scope="row">University library log <span>real attacks, site never seen in training, an earlier version of the detector</span></th><td>attacks caught, average over 567 attack types</td><td><span class="bar-cell" data-w="10">7.7%</span></td><td class="win"><span class="bar-cell" data-w="100">74.4%</span></td></tr>
             <tr><th scope="row">REST and GraphQL APIs <span>sealed lab run, two API sites</span></th><td>attacks caught</td><td><span class="bar-cell" data-w="69">68%</span></td><td class="win"><span class="bar-cell" data-w="100">98%</span></td></tr>
             <tr><th scope="row">Public website, 15 days <span>4,208 real internet visitors</span></th><td>false alarms</td><td><span class="bar-cell" data-w="100">0.90%</span></td><td class="win"><span class="bar-cell" data-w="2">0.00%</span></td></tr>
             <tr><th scope="row">ClarkNet <span>300,000 requests, site never seen in training</span></th><td>false alarms</td><td><span class="bar-cell" data-w="100">1.66%</span></td><td class="win"><span class="bar-cell" data-w="28">0.46%</span></td></tr>
@@ -282,7 +282,7 @@
         </table>
       </div>
     </div>
-    <p class="fine reveal">Every row is a sealed test, run once, next to a rules-only baseline on the same rows.</p>
+    <p class="fine reveal">Every row is a sealed test, run once. "Rules only" is our own set of simple detection rules, run on the same rows.</p>
   </section>
 
   <!-- ============================================================ security -->

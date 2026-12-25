@@ -848,3 +848,31 @@ h2.arrive-focus:focus { outline: none; }
   padding: 14px; border: 1px dashed var(--line-strong); border-radius: 12px; color: var(--text); text-align: center; text-decoration: none; transition: border-color .2s, background .2s; }
 .next-step strong { font-weight: 600; }
 .next-step:hover, .next-step:focus-visible { border-color: var(--accent); background: var(--accent-soft); }
+
+/* ---------------------------------------------------------------- the sample log */
+.upload-main { display: grid; grid-template-rows: 1fr auto; gap: 12px; min-width: 0; }
+.no-log { display: flex; align-items: center; justify-content: space-between; gap: 12px 20px; flex-wrap: wrap; padding: 14px 18px;
+          border: 1px solid var(--line); border-radius: var(--r-m); background: var(--surface); }
+.no-log > div { display: grid; gap: 2px; flex: 1 1 240px; }
+.no-log span { font-size: 13.5px; color: var(--muted); }
+.empty-go { display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; }
+.sample-scan { padding: 56px 24px; }
+.sample-note { border: 1px solid var(--line); background: var(--surface); display: flex; align-items: center; justify-content: space-between; gap: 12px 20px; flex-wrap: wrap; }
+.sample-note > span { flex: 1 1 260px; }
+
+/* /sample: the report without the dashboard around it */
+.guest { max-width: 1240px; margin: 0 auto; }
+.guest-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 18px 36px 0; }
+.guest-head { padding: 34px 36px 0; }
+.guest-head .kicker { display: block; margin-bottom: 10px; font: 500 12px/1 var(--mono); letter-spacing: .14em; color: var(--muted); }
+.guest-head h1 { font-size: 34px; font-stretch: 88%; letter-spacing: -.03em; }
+.guest-foot { display: grid; gap: 20px; }
+.guest-end { display: flex; align-items: center; justify-content: space-between; gap: 16px 24px; flex-wrap: wrap; }
+.guest-end p { margin-top: 6px; }
+@media (max-width: 860px) {
+  .guest-bar { padding: 14px 16px 0; }
+  .guest-bar .brand { font-size: 16px; }
+  .guest-bar .brand .mark { width: 32px; height: 32px; }
+  .guest-head { padding: 26px 16px 0; }
+}
+@media (max-width: 640px) { .no-log .btn, .guest-end .btn { width: 100%; justify-content: center; } }

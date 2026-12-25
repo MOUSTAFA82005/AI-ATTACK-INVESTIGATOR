@@ -18,7 +18,7 @@
     { side: true, target: ["[data-tour=quick]", "#side-quick"], title: "Quick access",
       text: free(plan) ? "Shortcuts to the pages you will use most. The ones with a lock open on bigger plans." : "One click to what you need most: suspicious visitors, your block list, the addresses you trust and your usage." },
     { side: true, target: ["[data-tour=who]", ".side .who"], title: "Your plan", text: free(plan) ? "See how many analyses you have left this month." : "See what your plan includes and how much you have used." },
-    { route: "#/new", title: "You're ready", text: "Start with a log from yesterday, or one from a day that felt strange. You can take this tour again from Account, Settings.", next: "Start my first investigation", last: true },
+    { route: "#/new", title: "You're ready", text: "Start with a log from yesterday, or one from a day that felt strange. No log at hand? Try the sample log on this page. You can take this tour again from Account, Settings.", next: "Start my first investigation", last: true },
   ];
 
   let live = null; // only one tour at a time
