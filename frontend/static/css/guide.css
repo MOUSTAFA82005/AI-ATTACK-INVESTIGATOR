@@ -107,7 +107,7 @@ main td code { white-space: nowrap; }
 @media (max-width: 1140px) {
   .shell, .shell.no-toc { grid-template-columns: 236px minmax(0, 1fr); gap: 40px; }
   .toc { display: none; }
-  .cards a.card { grid-column: span 3; }
+  .cards a.card:nth-child(n) { grid-column: span 3; }
   .cards a.card:last-child:nth-child(odd) { grid-column: 1 / -1; }
 }
 @media (max-width: 860px) {
@@ -132,7 +132,7 @@ main td code { white-space: nowrap; }
   main td code { padding: 1px 3px; font-size: 12px; }
   .guide-try { padding: 20px 18px; }
   .guide-try .btn { width: 100%; }
-  .cards a.card { grid-column: 1 / -1; }
+  .cards a.card:nth-child(n):nth-child(n) { grid-column: 1 / -1; }
   .pager { grid-template-columns: 1fr; }
   .pager .next { grid-column: 1; }
   .guide-foot span { margin-left: 0; }

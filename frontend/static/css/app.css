@@ -876,3 +876,21 @@ h2.arrive-focus:focus { outline: none; }
   .guest-head { padding: 26px 16px 0; }
 }
 @media (max-width: 640px) { .no-log .btn, .guest-end .btn { width: 100%; justify-content: center; } }
+
+/* ---------- phones: tabs in equal boxes, no half-empty number row ---------- */
+.show-more[hidden] { display: none; }
+@media (max-width: 640px) {
+  .topbar { row-gap: 24px; }
+  #page-actions:empty { display: none; }
+  .case-tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; }
+  .case-tabs:has(> :nth-child(5)) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .case-tabs a { justify-content: center; text-align: center; padding: 9px 6px; min-height: 42px; font-size: 14px; white-space: nowrap; gap: 6px; }
+  .kpis:not(.three) .kpi:last-child:nth-child(odd) { grid-column: 1 / -1; border-left: 0; }
+  .check { min-height: 32px; }
+}
+@media (max-width: 350px) {
+  .case-tabs a { font-size: 13px; padding: 9px 2px; gap: 4px; }
+  .case-tabs .count { padding: 1px 5px; }
+  .guest-bar .brand { font-size: 14px; gap: 6px; }
+  .guest-bar .btn { white-space: nowrap; padding: 7px 10px; font-size: 13px; }
+}

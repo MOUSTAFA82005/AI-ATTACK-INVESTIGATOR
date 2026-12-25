@@ -25,7 +25,7 @@ import example_log
 HERE = Path(__file__).resolve().parent
 FRONTEND = HERE.parents[1] / "frontend"
 SITE = "https://talon-investigator.me"
-VERSION = "ink84"
+VERSION = "ink85"
 UPDATED = ("2026-12-24", "24 December 2026")
 
 ORDER = [

@@ -99,3 +99,10 @@ label.check a { color: var(--text); text-decoration: underline; }
 }
 /* Beta tag beside the name on log in and sign up: 8px away (the brand's gap is 10px) */
 .auth-side .brand .beta-tag { margin-left: -2px; }
+
+/* Phones: one falcon, and the form starts higher */
+@media (max-width: 860px) {
+  .side-falcon { display: none; }
+  .auth-side { padding: 18px; gap: 12px; }
+  .side-copy h1 { font-size: 22px; }
+}

@@ -935,7 +935,16 @@
     if (showIp && openLook && nLook) { look.checked = true; only.checked = false; }
     openLook = false;
     const tbody = el("tbody");
-    const fill = () => tbody.replaceChildren(...t.filter((r) => look.checked ? needsLook(r) : (!only.checked || r.is_attack)).slice(0, 500).map((r) =>
+    // Phones get the list 20 at a time; wider screens show it all (up to 500).
+    const PAGE = window.matchMedia("(max-width: 860px)").matches ? 20 : 500;
+    let shown = PAGE;
+    const more = el("button", { class: "btn btn-ghost btn-small", type: "button" });
+    const moreRow = el("div", { class: "show-more" }, more);
+    const fill = () => {
+      const rows = t.filter((r) => look.checked ? needsLook(r) : (!only.checked || r.is_attack)).slice(0, 500);
+      more.textContent = `Show ${Math.min(PAGE, rows.length - shown)} more of ${num(rows.length)}`;
+      moreRow.hidden = rows.length <= shown;
+      tbody.replaceChildren(...rows.slice(0, shown).map((r) =>
       el("tr", { class: r.is_attack ? "attack" : "" },
         el("td", { class: "nowrap" }, fmtTime(r.timestamp).slice(11) || "–"),
         showIp ? el("td", { class: "ipcell" }, ipShow(r.ip) || "–") : null,
@@ -947,8 +956,10 @@
         el("td", { class: "hide-sm" },
           needsLook(r) ? el("span", { class: "chip look", title: "The detector was close to calling this an attack. A review mark only; it never changes detection." }, "Needs a look") : null,
           r.unusual ? el("span", { class: "chip", title: "Rare in this log. A review mark only; it never changes detection." }, "Unusual") : null))));
-    only.addEventListener("change", () => { if (only.checked) look.checked = false; fill(); });
-    look.addEventListener("change", () => { if (look.checked) only.checked = false; fill(); });
+    };
+    more.addEventListener("click", (e) => { e.stopPropagation(); shown += PAGE; fill(); });
+    only.addEventListener("change", () => { if (only.checked) look.checked = false; shown = PAGE; fill(); });
+    look.addEventListener("change", () => { if (look.checked) only.checked = false; shown = PAGE; fill(); });
     look.addEventListener("click", (e) => e.stopPropagation());
     only.addEventListener("click", (e) => e.stopPropagation());
     fill();
@@ -959,6 +970,7 @@
         el("thead", {}, el("tr", {}, ["Time", showIp ? "Visitor" : null, "Request", "Status", "Score", "Type and why", "Review"].filter(Boolean)
           .map((h) => el("th", { class: h === "Score" ? "num" : h === "Review" ? "hide-sm" : null }, h)))),
         tbody)),
+      moreRow,
       t.length > 500 ? el("p", { class: "note" }, `Showing the first 500 of ${num(t.length)} requests. The saved JSON has all of them.`) : null,
       el("p", { class: "note" }, `Score is the detector's attack probability. A request is an attack by payload when the score reaches the mode's threshold, or by behaviour from the whole visit. "Needs a look": score from ${REVIEW_FROM} up to the threshold.`));
   }
