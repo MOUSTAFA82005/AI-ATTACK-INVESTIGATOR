@@ -68,7 +68,7 @@ After the first successful login, **delete the `AAI_ADMIN_PASSWORD` value** from
 Give your own account the top plan:
 
 ```bash
-docker compose --env-file deploy/vps/talon.env -f deploy/vps/docker-compose.yml exec app python -m backend.app.auth set-plan safi ultra
+docker compose --env-file deploy/vps/talon.env -f deploy/vps/docker-compose.yml exec app python -m backend.app.auth set-plan owner ultra
 ```
 
 ## 4. Accounts

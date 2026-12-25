@@ -1,7 +1,7 @@
 """Benign customer text that happens to contain words a naive keyword rule
 would flag (select, drop, union, script, order by, 1=1, <3). These are NOT
 attacks; they test the false-alarm side. No attack payloads are authored here;
-attack rows come only from Elsharawy's generated data."""
+attack rows come only from our own generated data."""
 import json
 import pandas as pd
 
