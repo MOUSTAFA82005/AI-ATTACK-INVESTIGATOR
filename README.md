@@ -44,7 +44,7 @@ access log ──► parser ──► detector ──► sessions ──► atta
 
 | Step | Model | Code |
 |---|---|---|
-| Read the log | Detects the format by itself: combined, vhost, common, W3C/IIS, AWS ALB, JSON lines. UTF-8 or UTF-16. | `backend/app/log_parser.py` |
+| Read the log | Detects the format by itself: combined, vhost, common, W3C/IIS, AWS ALB, JSON lines. UTF-8 or UTF-16, plain or `.gz`. | `backend/app/log_parser.py`, `backend/app/unpack.py` |
 | Is this request an attack? | XGBoost (binary) on hand-made, site-independent features of method, path, query and body. Threshold 0.7 ("sensitive", preregistered) or 0.8 ("quiet"). | `ml/detector.py`, `ml/features.py` |
 | Known scanner targets | A list of files scanners look for (backups, dumps, config and version-control files), counted only when the site answered 403/404/410. It marks a scan in the session layer, never a payload attack. | `ml/probes.py` |
 | What is this visitor doing? | XGBoost (normal, brute force, enumeration, scan) on per-visitor behaviour. A visitor is an IP plus a browser with the digits removed, with gaps under 30 minutes. | `ml/context_model.py`, `ml/sessions.py` |
