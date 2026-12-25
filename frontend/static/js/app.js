@@ -11,6 +11,7 @@
     quiet: ["Quiet", "Threshold 0.8. Fewer false alarms, misses more attacks."],
   };
   let me = null;
+  const guest = document.body.hasAttribute("data-guest");   // /sample: one report, no account (sample.html)
   // On a plan that cannot save (Free) the last report is kept in this browser only, for 24 hours, so a refresh
   // does not lose it: one IndexedDB record { user, at, data }, where data is exactly what the server sent this
   // account (locked parts are already absent). Removed on log out, for another account and after 24 hours.
@@ -189,8 +190,11 @@
   }
   function emptyState(title, text) {
     return el("div", { class: "panel empty" }, Falcon.make({ size: 96, state: "sleep" }),
-      el("h2", {}, title), el("p", {}, text), el("a", { class: "btn btn-primary", href: "#/new" }, "Investigate a log"));
+      el("h2", {}, title), el("p", {}, text),
+      el("div", { class: "empty-go" }, el("a", { class: "btn btn-primary", href: "#/new" }, "Investigate a log"), sampleLink()));
   }
+  // A made-up log for people who have none at hand (backend/app/sample.py): its report opens at once and never counts.
+  const sampleLink = () => el("a", { class: "btn btn-ghost", href: "#/inv/sample" }, "Try a sample log");
   function kpi(k, v, sub, cls) {
     return el("div", { class: `kpi ${cls || ""}` }, el("div", { class: "kpi-k" }, k), el("div", { class: "kpi-v" }, v), el("div", { class: "kpi-s" }, sub));
   }
@@ -454,7 +458,9 @@
       planLine.hidden = false;
     });
 
-    put(el("div", { class: "upload" }, drop,
+    const noLog = el("div", { class: "no-log" },
+      el("div", {}, el("strong", {}, "No log at hand?"), el("span", {}, "Open the report of a made-up log. It does not use one of your analyses.")), sampleLink());
+    put(el("div", { class: "upload" }, el("div", { class: "upload-main" }, drop, noLog),
       el("section", { class: "panel run" }, el("h2", {}, "Detection mode"), modelPick, modes, planLine, go, scanBox, steps, msg,
         el("p", { class: "note" }, "Paths, passwords, tokens and e-mails are masked before results are saved. Results are visible to your account only."))));
   }
@@ -529,6 +535,7 @@
   async function renderInvestigation(key, section) {
     if (!current || current.key !== String(key)) {
       if (key === "file") { location.hash = "#/new"; return; }
+      if (key === "sample") return openSample();
       setPage("Investigation");
       loading();
       if (key === "last") {                                     // after a refresh on Free: the copy in this browser
@@ -541,6 +548,37 @@
       current = { key: String(key), data: await call(`/api/investigations/${Number(key)}`), saved: true };
     }
     showInvestigation(current, section);
+  }
+
+  /** The sample log: a short scan, then its report. The server made the report with the same models as any log. */
+  async function openSample() {
+    setPage("Sample log");
+    const calm = document.documentElement.classList.contains("calm") || matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const hawk = Falcon.make({ size: 120, state: "scan", label: "Reading the sample log" });
+    const word = el("div", { class: "scan-word" }, "Reading the sample log…");
+    put(el("section", { class: "panel sample-scan" }, el("div", { class: "scanbox", role: "status" }, hawk,
+      el("div", { class: "scan-text" }, word, el("div", { class: "scan-sub" }, "A made-up shop, its visitors and a few attackers")))));
+    const [data] = await Promise.all([api(`/api/sample${guest ? "?guest=true" : ""}`), new Promise((ok) => setTimeout(ok, calm ? 0 : 1500))]);
+    if (!sampleOpen()) return;                                   // left the page while it was loading
+    Falcon.setState(hawk, "threat");
+    word.textContent = "Attacks found. Opening the report…";
+    await new Promise((ok) => setTimeout(ok, calm ? 0 : 900));
+    if (!sampleOpen()) return;
+    current = { key: "sample", data, saved: false };
+    window.scrollTo(0, 0);
+    showInvestigation(current, location.hash.split("/")[3] || "summary");
+  }
+  const sampleOpen = () => guest || location.hash.startsWith("#/inv/sample");
+  function sampleBanner() {
+    return el("div", { class: "notice banner sample-note" },
+      el("span", {}, el("strong", {}, "Sample log. "), "The visitors and the attacks are made up. The report is what TALON really found in it",
+        guest ? ", as the Free plan shows it." : ". It did not use one of your analyses."),
+      guest ? null : el("a", { class: "btn btn-primary btn-small", href: "#/new" }, "Investigate your own log"));
+  }
+  function guestEnd() {
+    return el("section", { class: "panel guest-end" }, el("div", {}, el("h2", {}, "Now try it on your own site"),
+      el("p", { class: "muted" }, "The Free plan reads 10 logs a month, up to 10 MB each.")),
+      el("a", { class: "btn btn-primary", href: "/signup" }, "Create account"));
   }
 
   let locked = new Set();     // parts of the open investigation the plan does not show (plans.gate)
@@ -563,19 +601,21 @@
     const fixList = mergedFixes(sessions), ruleLines = mergedRules(sessions);
 
     Falcon.favicon(attacks > 0 ? "threat" : "safe");
+    const sampled = key === "sample";
+    if (sampled) setPage("Sample log", []);
+    const endNote = () => (guest ? el("div", { class: "guest-foot" }, guestEnd(), betaNote()) : betaNote());
     const banners = [
       caseTabs(key, section, { visitors: flaggedCount, requests: attacks, fixes: locked.has("fixes") ? (data.fixes_count || 0) : fixList.length }),
-      !saved ? (locked.has("save")
+      sampled ? sampleBanner() : !saved ? (locked.has("save")
         ? el("div", { class: "notice warn banner" }, "Kept in this browser for 24 hours. Pro saves every report. ", el("span", { class: "soon" }, "Coming soon."))
         : el("div", { class: "notice warn banner" }, "Opened from a file. This result is not saved to your account.")) : null,
-      data.sample ? el("div", { class: "notice warn banner" }, "Sample data for the interface only. Do not quote these numbers.") : null,
     ];
     const sectionHead = (title, sub) => el("div", { class: "section-head" }, el("h2", {}, title), sub ? el("p", { class: "muted" }, sub) : null);
 
-    if (section === "visitors") return put(...banners, visitorsPanel(sessions), betaNote());
+    if (section === "visitors") return put(...banners, visitorsPanel(sessions), endNote());
     if (section === "requests") {
       return put(...banners, sectionHead("Attack requests", "Every request in the log, with the visitor it came from. Untick the box to see normal requests too."),
-        el("section", { class: "panel" }, timelineTable({ timeline: [...timeline].sort((x, y) => String(x.timestamp).localeCompare(String(y.timestamp))) }, { showIp: true })), betaNote());
+        el("section", { class: "panel" }, timelineTable({ timeline: [...timeline].sort((x, y) => String(x.timestamp).localeCompare(String(y.timestamp))) }, { showIp: true })), endNote());
     }
     if (section === "fixes") {
       return put(...banners, sectionHead("Fixes and rules", "What to change in the site, the addresses to block, and WAF rules for this log."),
@@ -584,7 +624,7 @@
           el("section", { class: "panel rules-side" }, locked.has("rules")
             ? lockBox("Block rules", "Ready block rules for every flagged visitor in this log: Nginx, Apache, iptables, ModSecurity or a plain list.", "Pro")
             : el("div", { class: "rules-card" }, blockListOf(sessions.filter((x) => x.action === "block" && x.risk_score > 0).map((x) => x.ip)),
-               mergedRulesBox(ruleLines)))), betaNote()) || fitRulesCard();
+               mergedRulesBox(ruleLines)))), endNote()) || fitRulesCard();
     }
 
     // Summary
@@ -616,7 +656,7 @@
               el("td", { class: "ipcell" }, ipShow(v.ip)),
               el("td", {}, el("span", { class: `badge lv-${v.risk_level}` }, `${nice(v.risk_level)} ${v.risk_score}`)),
               el("td", {}, el("span", { class: `badge act-${v.action || "allow"}` }, nice(v.action || "allow")))))))) : el("p", { class: "muted" }, "No flagged visitors.")),
-        panel("Attack types", "attack requests in this log", typeBars(Object.fromEntries(Object.entries(types).sort((a, b) => b[1] - a[1]))))), betaNote());
+        panel("Attack types", "attack requests in this log", typeBars(Object.fromEntries(Object.entries(types).sort((a, b) => b[1] - a[1]))))), endNote());
   }
 
   // Distributed campaigns (backend/app/campaigns.py): many addresses, same browser name, only probe requests.
@@ -1900,5 +1940,11 @@
       me.tour = false;
     } });
   }
-  boot();
+  /** /sample, without an account: the same report pages, and nothing else of the dashboard. */
+  async function guestRoute() {
+    const section = location.hash.split("/")[3] || "summary";
+    if (current) { showInvestigation(current, section); view.focus({ preventScroll: true }); return; }
+    try { await openSample(); } catch (e) { failed(e); }
+  }
+  if (guest) { window.addEventListener("hashchange", guestRoute); guestRoute(); } else boot();
 })();

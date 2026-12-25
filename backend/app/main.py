@@ -45,7 +45,7 @@ from ml.probes import PROBE_REASON, probe_rows  # noqa: E402
 from ml.webshell import REASON as WEB_SHELL_REASON  # noqa: E402
 from backend.app.privacy import mask_path, mask_secrets  # noqa: E402
 from backend.app.auth import COOKIE, bootstrap_from_env, get_auth, is_https, require_user  # noqa: E402
-from backend.app import accounts, campaigns, feedback, history, plans, social, trusted  # noqa: E402
+from backend.app import accounts, campaigns, feedback, history, plans, sample, social, trusted  # noqa: E402
 
 # The API description pages (/docs, /redoc, /openapi.json) are off: they map every endpoint
 # for a stranger. Set AAI_API_DOCS=1 on your own laptop to see them.
@@ -90,7 +90,7 @@ if os.environ.get("AAI_ADMIN_EMAIL"):  # hosted demo only; on a laptop use: pyth
 # ------------------------------------------------------------------ pages and security headers
 # The pages hold no data: they ask the API, which checks the login on every call.
 PAGES = {"/": "index.html", "/login": "login.html", "/signup": "login.html", "/app": "app.html",
-         "/privacy": "privacy.html", "/terms": "terms.html"}
+         "/privacy": "privacy.html", "/terms": "terms.html", "/sample": "sample.html"}
 # How-to guides: public pages for people who search for the problem, not for our name.
 # Written by tools/guides/build.py: frontend/guides/<name>.html is /guides/<name>.
 GUIDES = {"/guides": "guides/index.html",
@@ -521,6 +521,32 @@ def _report(raw, threshold, filename, mode, user, save, started):
     campaigns.find_campaigns(result, raw)  # report only: never changes a verdict
     # The full result is saved; only the plan's part is sent.
     return JSONResponse(plans.gate(_finish(result, user, save, started), plan))
+
+
+sample_report = sample.Sample()
+
+
+@app.get("/api/sample")
+async def sample_log(request: Request, guest: bool = Query(False)):
+    """The report on the made-up sample log (backend/app/sample.py). Works without an account and never counts.
+
+    guest: the public page /sample, which always shows the Free plan's report, also to somebody who is logged in."""
+    if detector is None:
+        raise HTTPException(503, "The sample report is not available right now. Try again in a minute.")
+    a = get_auth()
+    user = a.user_for(request.cookies.get(COOKIE)) if a.configured and not guest else None
+    plan = await run_in_threadpool(plans.account_plan, user) if user else plans.DEFAULT_PLAN
+    body = await sample_report.answer(plan, lambda: run_in_threadpool(_sample_result))
+    return Response(body, media_type="application/json")
+
+
+def _sample_result():
+    started = time.monotonic()
+    raw = sample.LOG.read_bytes()
+    result = _investigate(raw, MODES["sensitive"], sample.NAME, "sensitive")
+    campaigns.find_campaigns(result, raw)
+    result["seconds"] = round(time.monotonic() - started, 1)
+    return result
 
 
 def _investigate(raw, threshold, filename, mode):
