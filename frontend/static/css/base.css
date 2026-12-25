@@ -168,21 +168,15 @@ code, .mono { font-family: var(--mono); font-size: .92em; }
 /* The live falcon (falcon.js). Its eye is the status light; see the state list there. */
 .falcon { display: block; overflow: visible; }
 .falcon .f-eye { transition: transform .25s ease-out; }
-.falcon .f-iris, .falcon .f-glow { transition: fill .6s ease, opacity .6s ease; }
+.falcon .f-iris { transition: fill .6s ease; }
 .falcon .f-iris { fill: #e5484d; }
-.falcon .f-glow { fill: #e5484d; opacity: .4; filter: blur(2.5px); }
 .falcon .f-scan { fill: rgba(236, 243, 242, .55); opacity: 0; }
-.falcon[data-state="safe"] .f-iris, .falcon[data-state="safe"] .f-glow { fill: #ecf3f2; }
-.falcon[data-state="safe"] .f-glow { opacity: .8; }
-.falcon[data-state="threat"] .f-glow { animation: eye-pulse 1.4s ease-in-out infinite; }
-.falcon[data-state="scan"] .f-glow { animation: eye-pulse .8s ease-in-out infinite; }
+.falcon[data-state="safe"] .f-iris { fill: #ecf3f2; }
 .falcon[data-state="scan"] .f-iris { fill: #ecf3f2; }
-.falcon[data-state="scan"] .f-glow { fill: #e5484d; }
 .falcon[data-state="sleep"] .f-eye { transform: scaleY(.18); transform-box: fill-box; transform-origin: 50% 70%; }
-.falcon[data-state="sleep"] .f-iris, .falcon[data-state="sleep"] .f-glow { fill: #ecf3f2; }
+.falcon[data-state="sleep"] .f-iris { fill: #ecf3f2; }
 .falcon[data-state="sleep"] .f-body { opacity: .7; }
 .falcon.shake { animation: falcon-shake .5s ease-in-out; }
-@keyframes eye-pulse { 0%, 100% { opacity: .35; } 50% { opacity: 1; } }
 @keyframes falcon-shake { 20%, 60% { transform: translateX(-6px); } 40%, 80% { transform: translateX(6px); } }
 
 /* Six-box code input (see otp() in ui.js). */
@@ -264,11 +258,13 @@ input[type="checkbox"]:focus-visible, input[type="radio"]:focus-visible { box-sh
 /* Night teal: interactive accent (focus, hover, active icons, small links) is teal; buttons stay bone. */
 :root { --accent: var(--c-teal); --accent-soft: rgba(62, 159, 176, .1); }
 .otp-box:focus { box-shadow: 0 0 0 4px rgba(62, 159, 176, .2); }
-/* Night teal: the falcon eye is red on a threat, teal when safe or scanning (no white glow). */
-.falcon[data-state="safe"] .f-iris, .falcon[data-state="safe"] .f-glow { fill: var(--c-teal); }
-.falcon[data-state="safe"] .f-glow { opacity: .55; }
-.falcon[data-state="scan"] .f-iris, .falcon[data-state="scan"] .f-glow { fill: var(--c-teal); }
-.falcon[data-state="sleep"] .f-iris, .falcon[data-state="sleep"] .f-glow { fill: var(--faint); }
+/* Night teal: the falcon eye is red on a threat, teal when safe or scanning (a steady colour, no glow). */
+.falcon[data-state="safe"] .f-iris { fill: var(--c-teal); }
+.falcon[data-state="scan"] .f-iris { fill: var(--c-teal); }
+/* Only while an investigation runs: the eye itself pulses, with no light around it. */
+.falcon[data-state="scan"] .f-iris { animation: eye-pulse .8s ease-in-out infinite; }
+@keyframes eye-pulse { 0%, 100% { opacity: .35; } 50% { opacity: 1; } }
+.falcon[data-state="sleep"] .f-iris { fill: var(--faint); }
 /* Red brand: primary buttons take the falcon-eye red (danger stays readable: Delete is a red outline only). */
 .btn-primary { background: var(--c-eye); color: #fff; }
 .btn-primary:hover { background: #d63c41; }
